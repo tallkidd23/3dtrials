@@ -148,12 +148,10 @@ function makeLacqueredBarTop(){
     g.fillRect(0,y,256,1);
   }
   const t=new THREE.CanvasTexture(c);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(2,4);t.colorSpace=THREE.SRGBColorSpace;
-  return new THREE.MeshPhysicalMaterial({
+  return new THREE.MeshStandardMaterial({
     map:t,
-    roughness:0.18,
-    metalness:0.1,
-    clearcoat:1.0,
-    clearcoatRoughness:0.12
+    roughness:0.25,
+    metalness:0.08
   });
 }
 const barTopMat=makeLacqueredBarTop();
@@ -197,86 +195,91 @@ mesh(new THREE.BoxGeometry(0.04,0.04,barL),new THREE.MeshBasicMaterial({color:0x
 
 mesh(new THREE.PlaneGeometry(barL,1.9),new THREE.MeshStandardMaterial({color:0x444444,metalness:0.95,roughness:0.05}),barX-barW/2-0.02,1.9,barZ).rotation.y=Math.PI/2;
 
-function makeBottle(type,liquidCol,labelName,capCol=0xd4af37){
-  const g=new THREE.Group();
-  let bR=0.042,bH=0.18,nR=0.016,nH=0.09,isSquare=(type==='whiskey');
-  let bodyGeo;
-  if(isSquare){
-    bodyGeo=new THREE.BoxGeometry(bR*1.8,bH,bR*1.8);
-  }else if(type==='gin'){
-    bodyGeo=new THREE.CylinderGeometry(bR*1.15,bR*1.15,bH*0.85,16);
-  }else if(type==='curacao'||type==='cordial'){
-    bodyGeo=new THREE.CylinderGeometry(bR*0.7,bR*1.1,bH,16);
-  }else{
-    bodyGeo=new THREE.CylinderGeometry(bR,bR,bH,16);
-  }
-  const glassMat=new THREE.MeshPhysicalMaterial({
-    color:liquidCol,
-    transmission:0.75,
-    opacity:1,
+const bodyGeos={
+  whiskey:new THREE.BoxGeometry(0.075,0.18,0.075),
+  gin:new THREE.CylinderGeometry(0.048,0.048,0.16,12),
+  curacao:new THREE.CylinderGeometry(0.03,0.046,0.18,12),
+  round:new THREE.CylinderGeometry(0.042,0.042,0.18,12)
+};
+const shGeo=new THREE.ConeGeometry(0.042,0.04,12);
+const neckGeo=new THREE.CylinderGeometry(0.016,0.016,0.09,10);
+const capGeo=new THREE.CylinderGeometry(0.018,0.018,0.025,10);
+const spoutGeo=new THREE.CylinderGeometry(0.003,0.005,0.04,8);
+const labelGeo=new THREE.PlaneGeometry(0.065,0.1);
+
+const spoutMat=new THREE.MeshStandardMaterial({color:0xcccccc,metalness:0.9,roughness:0.15});
+const goldCapMat=new THREE.MeshStandardMaterial({color:0xd4af37,metalness:0.8,roughness:0.25});
+const darkCapMat=new THREE.MeshStandardMaterial({color:0x111111,roughness:0.5});
+const silverCapMat=new THREE.MeshStandardMaterial({color:0x999999,metalness:0.7,roughness:0.3});
+
+const bottlePresets=[
+  {type:'whiskey',color:0xa04c05,label:'Bourbon',cap:darkCapMat},
+  {type:'round',color:0xdf921a,label:'Scotch',cap:goldCapMat},
+  {type:'round',color:0x0c6d35,label:'Irish',cap:goldCapMat},
+  {type:'round',color:0xcccccc,label:'Vodka',cap:silverCapMat},
+  {type:'gin',color:0x164230,label:'Gin',cap:darkCapMat},
+  {type:'curacao',color:0x0a66ee,label:'Curaçao',cap:silverCapMat},
+  {type:'curacao',color:0xdd1505,label:'Campari',cap:darkCapMat},
+  {type:'round',color:0xf09a25,label:'Rum',cap:silverCapMat},
+  {type:'whiskey',color:0x6e2503,label:'Rye',cap:darkCapMat},
+  {type:'round',color:0xe0b246,label:'Tequila',cap:goldCapMat},
+  {type:'round',color:0xd8e8f5,label:'Blanco',cap:silverCapMat},
+  {type:'curacao',color:0x8ec024,label:'Absinthe',cap:darkCapMat}
+];
+
+const sharedBottleMaterials=bottlePresets.map(p=>{
+  const glass=new THREE.MeshStandardMaterial({
+    color:p.color,
+    roughness:0.2,
+    metalness:0.05,
     transparent:true,
-    roughness:0.08,
-    ior:1.52,
-    thickness:0.25,
-    emissive:liquidCol,
+    opacity:0.88,
+    emissive:p.color,
     emissiveIntensity:0.22
   });
-  const body=new THREE.Mesh(bodyGeo,glassMat);
-  body.position.y=bH/2;
-  g.add(body);
+  const lc=document.createElement('canvas');lc.width=128;lc.height=64;const lg=lc.getContext('2d');
+  lg.fillStyle='#fef8ec';lg.fillRect(0,0,128,64);
+  lg.strokeStyle='#222';lg.lineWidth=3;lg.strokeRect(2,2,124,60);
+  lg.fillStyle='#111';lg.font='bold 17px serif';lg.textAlign='center';lg.textBaseline='middle';
+  lg.fillText(p.label,64,32);
+  const tex=new THREE.CanvasTexture(lc);tex.colorSpace=THREE.SRGBColorSpace;
+  const label=new THREE.MeshBasicMaterial({map:tex});
+  return {glass,label,type:p.type,cap:p.cap};
+});
 
-  const shGeo=new THREE.ConeGeometry(bR,0.04,16);
-  const shoulder=new THREE.Mesh(shGeo,glassMat);
+function createBottleInstance(presetIdx,withSpout=false){
+  const bData=sharedBottleMaterials[presetIdx%sharedBottleMaterials.length];
+  const g=new THREE.Group();
+  const bH=0.18;
+  const bodyMesh=new THREE.Mesh(bodyGeos[bData.type]||bodyGeos.round,bData.glass);
+  bodyMesh.position.y=bH/2;
+  g.add(bodyMesh);
+
+  const shoulder=new THREE.Mesh(shGeo,bData.glass);
   shoulder.position.y=bH+0.02;
   g.add(shoulder);
 
-  const neckGeo=new THREE.CylinderGeometry(nR,nR,nH,12);
-  const neck=new THREE.Mesh(neckGeo,glassMat);
-  neck.position.y=bH+0.04+nH/2;
+  const neck=new THREE.Mesh(neckGeo,bData.glass);
+  neck.position.y=bH+0.04+0.045;
   g.add(neck);
 
-  const capMat=new THREE.MeshStandardMaterial({color:capCol,metalness:0.8,roughness:0.25});
-  const capGeo=new THREE.CylinderGeometry(nR*1.1,nR*1.1,0.025,12);
-  const cap=new THREE.Mesh(capGeo,capMat);
-  cap.position.y=bH+0.04+nH+0.01;
+  const cap=new THREE.Mesh(capGeo,bData.cap);
+  cap.position.y=bH+0.04+0.09+0.01;
   g.add(cap);
 
-  if(type==='pourer'){
-    const spMat=new THREE.MeshStandardMaterial({color:0xcccccc,metalness:0.95,roughness:0.1});
-    const spout=new THREE.Mesh(new THREE.CylinderGeometry(0.003,0.005,0.04,8),spMat);
-    spout.position.set(0,bH+0.04+nH+0.035,0.008);
+  if(withSpout){
+    const spout=new THREE.Mesh(spoutGeo,spoutMat);
+    spout.position.set(0,bH+0.15,0.008);
     spout.rotation.x=0.25;
     g.add(spout);
   }
 
-  const lc=document.createElement('canvas');lc.width=128;lc.height=64;const lg=lc.getContext('2d');
-  lg.fillStyle='#fffbee';lg.fillRect(0,0,128,64);
-  lg.strokeStyle='#222';lg.lineWidth=3;lg.strokeRect(2,2,124,60);
-  lg.fillStyle='#111';lg.font='bold 17px serif';lg.textAlign='center';lg.textBaseline='middle';
-  lg.fillText(labelName,64,32);
-  const labelTex=new THREE.CanvasTexture(lc);labelTex.colorSpace=THREE.SRGBColorSpace;
-  const lMat=new THREE.MeshBasicMaterial({map:labelTex});
-  const lMesh=new THREE.Mesh(new THREE.PlaneGeometry(bR*1.6,bH*0.55),lMat);
-  lMesh.position.set(0,bH*0.48,bR+0.003);
-  g.add(lMesh);
+  const lbl=new THREE.Mesh(labelGeo,bData.label);
+  lbl.position.set(0,bH*0.48,0.045);
+  g.add(lbl);
 
   return g;
 }
-
-const bottlePresets=[
-  {type:'whiskey',color:0x994405,label:'Bourbon',cap:0x111111},
-  {type:'round',color:0xd48817,label:'Scotch',cap:0xd4af37},
-  {type:'round',color:0x0a6630,label:'Irish',cap:0xd4af37},
-  {type:'clear',color:0xeeeeee,label:'Vodka',cap:0x2244aa},
-  {type:'gin',color:0x153528,label:'Gin',cap:0x111111},
-  {type:'curacao',color:0x0055dd,label:'Curaçao',cap:0xffffff},
-  {type:'cordial',color:0xdd1100,label:'Campari',cap:0x222222},
-  {type:'pourer',color:0xee9922,label:'Rum',cap:0xcccccc},
-  {type:'whiskey',color:0x662200,label:'Rye',cap:0x888888},
-  {type:'round',color:0xddaa44,label:'Tequila',cap:0xd4af37},
-  {type:'clear',color:0xf0f5ff,label:'Blanco',cap:0xaa2222},
-  {type:'cordial',color:0x88bb22,label:'Absinthe',cap:0x111111}
-];
 
 for(const ty of [1.32,1.72,2.12]){
   mesh(new THREE.BoxGeometry(0.24,0.03,barL),darkWood,barX-0.7,ty,barZ);
@@ -285,8 +288,8 @@ for(const ty of [1.32,1.72,2.12]){
   scene.add(tierLight);
   const shelfCount=24;
   for(let i=0;i<shelfCount;i++){
-    const p=bottlePresets[(i*5+Math.floor(ty*10))%bottlePresets.length];
-    const b=makeBottle(p.type,p.color,p.label,p.cap);
+    const idx=(i*5+Math.floor(ty*10))%sharedBottleMaterials.length;
+    const b=createBottleInstance(idx,false);
     b.position.set(barX-0.7,ty+0.015,barZ-barL/2+0.35+i*(barL-0.7)/shelfCount);
     b.rotation.y=-Math.PI/2;
     scene.add(b);
@@ -294,58 +297,48 @@ for(const ty of [1.32,1.72,2.12]){
 }
 
 for(let i=0;i<22;i++){
-  const p=bottlePresets[i%bottlePresets.length];
-  const b=makeBottle('pourer',p.color,p.label,0xcccccc);
+  const b=createBottleInstance(i%sharedBottleMaterials.length,true);
   b.position.set(barX+0.42,0.18,barZ-barL/2+0.5+i*0.35);
   b.rotation.y=-Math.PI/2;
   scene.add(b);
 }
 
-const clearGlassMat=new THREE.MeshPhysicalMaterial({
+const clearGlassMat=new THREE.MeshStandardMaterial({
   color:0xffffff,
-  transmission:0.92,
-  opacity:1,
+  roughness:0.1,
+  metalness:0.1,
   transparent:true,
-  roughness:0.04,
-  ior:1.5,
-  thickness:0.18
+  opacity:0.42
 });
+
+const rocksGlassGeo=new THREE.CylinderGeometry(0.04,0.034,0.085,14,1,true);
+const rocksBaseGeo=new THREE.CylinderGeometry(0.034,0.033,0.012,14);
+const pintGlassGeo=new THREE.CylinderGeometry(0.042,0.03,0.13,14,1,true);
+const pintBaseGeo=new THREE.CylinderGeometry(0.03,0.029,0.012,14);
+const shotGlassGeo=new THREE.CylinderGeometry(0.022,0.016,0.055,12,1,true);
+const shotBaseGeo=new THREE.CylinderGeometry(0.016,0.015,0.014,12);
+
+const coasterGeo=new THREE.BoxGeometry(0.1,0.002,0.1);
+const coasterMat=new THREE.MeshStandardMaterial({color:0x1a1a1a,roughness:0.9});
+const iceGeo=new THREE.BoxGeometry(0.022,0.022,0.022);
+const iceMat=new THREE.MeshStandardMaterial({color:0xffffff,transparent:true,opacity:0.65,roughness:0.3});
+const foamGeo=new THREE.CylinderGeometry(0.039,0.037,0.016,14);
+const foamMat=new THREE.MeshStandardMaterial({color:0xfffae8,roughness:0.9});
 
 function makeRocksGlass(drinkColor=null,hasIce=false){
   const g=new THREE.Group();
-  const r=0.038,h=0.085;
-  const glass=new THREE.Mesh(new THREE.CylinderGeometry(r*1.05,r*0.9,h,16,1,true),clearGlassMat);
-  glass.position.y=h/2;
-  g.add(glass);
-  const base=new THREE.Mesh(new THREE.CylinderGeometry(r*0.9,r*0.88,0.012,16),clearGlassMat);
-  base.position.y=0.006;
-  g.add(base);
+  const glass=new THREE.Mesh(rocksGlassGeo,clearGlassMat);glass.position.y=0.085/2;g.add(glass);
+  const base=new THREE.Mesh(rocksBaseGeo,clearGlassMat);base.position.y=0.006;g.add(base);
 
   if(drinkColor!==null){
-    const liqH=h*0.55;
-    const liqMat=new THREE.MeshPhysicalMaterial({
-      color:drinkColor,
-      transmission:0.7,
-      transparent:true,
-      roughness:0.1,
-      ior:1.35,
-      thickness:0.15
-    });
-    const liq=new THREE.Mesh(new THREE.CylinderGeometry(r*0.96,r*0.86,liqH,16),liqMat);
-    liq.position.y=liqH/2+0.012;
+    const liqMat=new THREE.MeshStandardMaterial({color:drinkColor,transparent:true,opacity:0.8,roughness:0.15});
+    const liq=new THREE.Mesh(new THREE.CylinderGeometry(0.037,0.033,0.047,14),liqMat);
+    liq.position.y=0.047/2+0.012;
     g.add(liq);
 
     if(hasIce){
-      const iceMat=new THREE.MeshPhysicalMaterial({
-        color:0xffffff,
-        transmission:0.9,
-        transparent:true,
-        roughness:0.25,
-        ior:1.31,
-        thickness:0.2
-      });
-      const ice=new THREE.Mesh(new THREE.BoxGeometry(0.024,0.024,0.024),iceMat);
-      ice.position.set(0.005,liqH*0.7,0.005);
+      const ice=new THREE.Mesh(iceGeo,iceMat);
+      ice.position.set(0.005,0.038,0.005);
       ice.rotation.set(0.2,0.4,0.1);
       g.add(ice);
     }
@@ -355,31 +348,17 @@ function makeRocksGlass(drinkColor=null,hasIce=false){
 
 function makePintGlass(beerColor=null){
   const g=new THREE.Group();
-  const rT=0.042,rB=0.03,h=0.13;
-  const pint=new THREE.Mesh(new THREE.CylinderGeometry(rT,rB,h,16,1,true),clearGlassMat);
-  pint.position.y=h/2;
-  g.add(pint);
-  const b=new THREE.Mesh(new THREE.CylinderGeometry(rB,rB*0.98,0.012,16),clearGlassMat);
-  b.position.y=0.006;
-  g.add(b);
+  const pint=new THREE.Mesh(pintGlassGeo,clearGlassMat);pint.position.y=0.13/2;g.add(pint);
+  const b=new THREE.Mesh(pintBaseGeo,clearGlassMat);b.position.y=0.006;g.add(b);
 
   if(beerColor!==null){
-    const bH=h*0.78;
-    const beerMat=new THREE.MeshPhysicalMaterial({
-      color:beerColor,
-      transmission:0.65,
-      transparent:true,
-      roughness:0.15,
-      ior:1.34,
-      thickness:0.25
-    });
-    const beer=new THREE.Mesh(new THREE.CylinderGeometry(rT*0.92,rB*0.95,bH,16),beerMat);
-    beer.position.y=bH/2+0.012;
+    const beerMat=new THREE.MeshStandardMaterial({color:beerColor,transparent:true,opacity:0.85,roughness:0.2});
+    const beer=new THREE.Mesh(new THREE.CylinderGeometry(0.039,0.029,0.1,14),beerMat);
+    beer.position.y=0.1/2+0.012;
     g.add(beer);
 
-    const foamMat=new THREE.MeshStandardMaterial({color:0xfffae8,roughness:0.9});
-    const foam=new THREE.Mesh(new THREE.CylinderGeometry(rT*0.94,rT*0.91,0.016,16),foamMat);
-    foam.position.y=bH+0.018;
+    const foam=new THREE.Mesh(foamGeo,foamMat);
+    foam.position.y=0.1+0.015;
     g.add(foam);
   }
   return g;
@@ -387,22 +366,9 @@ function makePintGlass(beerColor=null){
 
 function makeShotGlass(){
   const g=new THREE.Group();
-  const rT=0.022,rB=0.016,h=0.055;
-  const sg=new THREE.Mesh(new THREE.CylinderGeometry(rT,rB,h,14,1,true),clearGlassMat);
-  sg.position.y=h/2;
-  g.add(sg);
-  const base=new THREE.Mesh(new THREE.CylinderGeometry(rB,rB*0.95,0.014,14),clearGlassMat);
-  base.position.y=0.007;
-  g.add(base);
+  const sg=new THREE.Mesh(shotGlassGeo,clearGlassMat);sg.position.y=0.055/2;g.add(sg);
+  const base=new THREE.Mesh(shotBaseGeo,clearGlassMat);base.position.y=0.007;g.add(base);
   return g;
-}
-
-function makeNapkinCoaster(){
-  const c=new THREE.Mesh(
-    new THREE.BoxGeometry(0.1,0.002,0.1),
-    new THREE.MeshStandardMaterial({color:0x1a1a1a,roughness:0.9})
-  );
-  return c;
 }
 
 const counterY=1.16;
@@ -422,7 +388,7 @@ drinkSpecs.forEach((spec,i)=>{
   const x=barX+barW/2-0.12;
 
   if(spec.coaster){
-    const coaster=makeNapkinCoaster();
+    const coaster=new THREE.Mesh(coasterGeo,coasterMat);
     coaster.position.set(x,counterY,z);
     coaster.rotation.y=(i*0.35);
     scene.add(coaster);
