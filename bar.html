@@ -431,6 +431,117 @@ for(let i=0;i<7;i++){
   addBox(sx-0.2,sx+0.2,sz-0.2,sz+0.2);
 }
 
+const terracottaMat=new THREE.MeshStandardMaterial({color:0xb25329,roughness:0.75});
+const darkCeramicMat=new THREE.MeshStandardMaterial({color:0x202422,roughness:0.5});
+const whiteCeramicMat=new THREE.MeshStandardMaterial({color:0xe8e6df,roughness:0.35});
+const brassPotMat=new THREE.MeshStandardMaterial({color:0xb8860b,metalness:0.8,roughness:0.3});
+const potSoilMat=new THREE.MeshStandardMaterial({color:0x24160d,roughness:0.95});
+
+const lushGreenMat=new THREE.MeshStandardMaterial({color:0x1b5e20,roughness:0.5,side:THREE.DoubleSide});
+const oliveGreenMat=new THREE.MeshStandardMaterial({color:0x2e6b27,roughness:0.55,side:THREE.DoubleSide});
+const darkJungleMat=new THREE.MeshStandardMaterial({color:0x0f3e18,roughness:0.45,side:THREE.DoubleSide});
+const brightFernMat=new THREE.MeshStandardMaterial({color:0x388e3c,roughness:0.6,side:THREE.DoubleSide});
+
+const monsteraLeafGeo=new THREE.CylinderGeometry(0.18,0.04,0.42,5,1,true);
+const palmFrondGeo=new THREE.ConeGeometry(0.12,0.65,4,1,true);
+const fernBladeGeo=new THREE.ConeGeometry(0.07,0.38,3,1,true);
+
+function makePottedPlant(potStyle='terra',plantType='monstera',scale=1.0){
+  const g=new THREE.Group();
+  let potMat=terracottaMat;
+  if(potStyle==='dark')potMat=darkCeramicMat;
+  else if(potStyle==='white')potMat=whiteCeramicMat;
+  else if(potStyle==='brass')potMat=brassPotMat;
+
+  const potR=0.22*scale,potH=0.36*scale;
+  const pot=new THREE.Mesh(new THREE.CylinderGeometry(potR,potR*0.75,potH,16),potMat);
+  pot.position.y=potH/2;
+  g.add(pot);
+
+  const soil=new THREE.Mesh(new THREE.CylinderGeometry(potR*0.94,potR*0.9,0.02,16),potSoilMat);
+  soil.position.y=potH*0.95;
+  g.add(soil);
+
+  if(plantType==='monstera'){
+    const leafCount=7;
+    for(let i=0;i<leafCount;i++){
+      const ang=(i/leafCount)*Math.PI*2+(i*0.2);
+      const leaf=new THREE.Mesh(monsteraLeafGeo,i%2===0?lushGreenMat:darkJungleMat);
+      leaf.scale.set(scale,scale,scale);
+      leaf.position.set(Math.cos(ang)*0.08*scale,potH+0.16*scale,Math.sin(ang)*0.08*scale);
+      leaf.rotation.set(0.6*Math.sin(ang),ang,0.6*Math.cos(ang));
+      g.add(leaf);
+    }
+  }else if(plantType==='palm'){
+    const frondCount=10;
+    for(let i=0;i<frondCount;i++){
+      const ang=(i/frondCount)*Math.PI*2;
+      const frond=new THREE.Mesh(palmFrondGeo,i%2===0?oliveGreenMat:lushGreenMat);
+      frond.scale.set(scale,scale,scale);
+      frond.position.set(Math.cos(ang)*0.06*scale,potH+0.22*scale,Math.sin(ang)*0.06*scale);
+      frond.rotation.set(0.55*Math.cos(ang),ang,0.55*Math.sin(ang));
+      g.add(frond);
+    }
+  }else{
+    const fernCount=12;
+    for(let i=0;i<fernCount;i++){
+      const ang=(i/fernCount)*Math.PI*2+0.15;
+      const frn=new THREE.Mesh(fernBladeGeo,i%2===0?brightFernMat:lushGreenMat);
+      frn.scale.set(scale,scale,scale);
+      frn.position.set(Math.cos(ang)*0.05*scale,potH+0.12*scale,Math.sin(ang)*0.05*scale);
+      frn.rotation.set(0.7*Math.sin(ang),ang,0.7*Math.cos(ang));
+      g.add(frn);
+    }
+  }
+  return g;
+}
+
+const plantWallX=-W/2+0.32;
+const shelfWood=new THREE.MeshStandardMaterial({color:0x1a0f0a,roughness:0.6});
+
+const plantShelf1=mesh(new THREE.BoxGeometry(0.38,0.035,2.4),shelfWood,plantWallX,0.85,4.8);
+const plantShelf2=mesh(new THREE.BoxGeometry(0.38,0.035,2.2),shelfWood,plantWallX,1.65,4.9);
+
+const plantFloor1=makePottedPlant('terra','monstera',1.25);
+plantFloor1.position.set(plantWallX+0.12,0,3.9);
+scene.add(plantFloor1);
+addBox(plantWallX-0.3,plantWallX+0.4,3.5,4.3);
+
+const plantFloor2=makePottedPlant('brass','palm',1.35);
+plantFloor2.position.set(plantWallX+0.15,0,5.6);
+scene.add(plantFloor2);
+addBox(plantWallX-0.3,plantWallX+0.4,5.2,6.0);
+
+const plantMid1=makePottedPlant('white','fern',0.85);
+plantMid1.position.set(plantWallX,0.87,4.0);
+scene.add(plantMid1);
+
+const plantMid2=makePottedPlant('dark','monstera',0.95);
+plantMid2.position.set(plantWallX,0.87,4.8);
+scene.add(plantMid2);
+
+const plantMid3=makePottedPlant('terra','palm',0.9);
+plantMid3.position.set(plantWallX,0.87,5.6);
+scene.add(plantMid3);
+
+const plantTop1=makePottedPlant('brass','fern',0.75);
+plantTop1.position.set(plantWallX,1.67,4.2);
+scene.add(plantTop1);
+
+const plantTop2=makePottedPlant('white','monstera',0.8);
+plantTop2.position.set(plantWallX,1.67,5.0);
+scene.add(plantTop2);
+
+const plantTop3=makePottedPlant('terra','fern',0.7);
+plantTop3.position.set(plantWallX,1.67,5.7);
+scene.add(plantTop3);
+
+for(let vi=0;vi<5;vi++){
+  const vz=4.0+vi*0.42;
+  const vine=mesh(new THREE.ConeGeometry(0.04,0.65+Math.random()*0.35,3,1,true),lushGreenMat,plantWallX+0.12,1.25,vz);
+  vine.rotation.z=Math.PI+0.1*(vi%2===0?1:-1);
+}
+
 const fX=W/2-0.9,fZ=-L/2+1.4;
 const fpGroup=new THREE.Group();
 fpGroup.position.set(fX,0,fZ);
