@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Afterlight Pool</title>
+<style>
+  body{margin:0;overflow:hidden;background:#000;font-family:monospace}
+  #msg{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;
+       color:#9fd;background:#000c;cursor:pointer;text-align:center;font-size:18px}
+</style>
+<script type="importmap">
+{"imports":{"three":"https://unpkg.com/three@0.160.0/build/three.module.js",
+"three/addons/":"https://unpkg.com/three@0.160.0/examples/jsm/"}}
+</script>
+</head>
+<body>
+<div id="msg">Click to enter<br>WASD move · Mouse look · F flashlight · Shift run</div>
+<script type="module">
+import * as THREE from 'three';
+import {PointerLockControls} from 'three/addons/controls/PointerLockControls.js';
+
+const scene=new THREE.Scene();
+scene.background=new THREE.Color(0x02060a);
+scene.fog=new THREE.FogExp2(0x02060a,0.045);
+
+const camera=new THREE.PerspectiveCamera(70,innerWidth/innerHeight,0.1,100);
+camera.position.set(0,1.6,12);
+
+const renderer=new THREE.WebGLRenderer({antialias:true});
+renderer.setSize(innerWidth,innerHeight);
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+renderer.shadowMap.enabled=true;
+renderer.toneMapping=THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure=1.0;
+document.body.appendChild(renderer.domElement);
+
+const c=document.createElement('canvas');c.width=c.height=256;
+const g=c.getContext('2d');
+g.fillStyle='#6f8a8c';g.fillRect(0,0,256,256);
+g.strokeStyle='#2c3b3d';g.lineWidth=4;
+for(let i=0;i<=256;i+=64){g.beginPath();g.moveTo(i,0);g.lineTo(i,256);g.stroke();
+ g.beginPath();g.moveTo(0,i);g.lineTo(256,i);g.stroke();}
+const tile=new THREE.CanvasTexture(c);
+tile.wrapS=tile.wrapT=THREE.RepeatWrapping;tile.repeat.set(10,10);
+tile.colorSpace=THREE.SRGBColorSpace;
+const tileMat=new THREE.MeshStandardMaterial({map:tile,roughness:0.35,metalness:0.1});
+
+const W=20,L=30,H=6;
+const floor=new THREE.Mesh(new THREE.PlaneGeometry(W,L),tileMat);
+floor.rotation.x=-Math.PI/2;floor.receiveShadow=true;scene.add(floor);
+
+const ceil=new THREE.Mesh(new THREE.PlaneGeometry(W,L),new THREE.MeshStandardMaterial({color:0x1a2226}));
+ceil.rotation.x=Math.PI/2;ceil.position.y=H;scene.add(ceil);
+
+function wall(w,x,z,ry){
+  const m=new THREE.Mesh(new THREE.PlaneGeometry(w,H),tileMat.clone());
+  m.material.map=tile.clone();m.material.map.repeat.set(w/2,3);m.material.map.needsUpdate=true;
+  m.position.set(x,H/2,z);m.rotation.y=ry;m.receiveShadow=true;scene.add(m);
+}
+wall(W,0,-L/2,0);wall(W,0,L/2,Math.PI);
+wall(L,-W/2,0,Math.PI/2);wall(L,W/2,0,-Math.PI/2);
+
+const water=new THREE.Mesh(new THREE.PlaneGeometry(10,18),
+  new THREE.MeshPhysicalMaterial({color:0x0b4a5a,roughness:0.05,metalness:0.2,
+  transparent:true,opacity:0.85,clearcoat:1}));
+water.rotation.x=-Math.PI/2;water.position.set(0,-0.15,-2);scene.add(water);
+
+for(const x of [-7,7])for(const z of [-10,0,10]){
+  const col=new THREE.Mesh(new THREE.CylinderGeometry(0.4,0.4,H,16),tileMat);
+  col.position.set(x,H/2,z);col.castShadow=col.receiveShadow=true;scene.add(col);
+}
+
+const beamMat=new THREE.MeshBasicMaterial({color:0x88ccff,transparent:true,opacity:0.07,
+  side:THREE.DoubleSide,depthWrite:false,blending:THREE.AdditiveBlending});
+for(const [x,z] of [[-3,-6],[4,2],[-2,8]]){
+  const b=new THREE.Mesh(new THREE.CylinderGeometry(0.6,1.6,H,24,1,true),beamMat);
+  b.position.set(x,H/2,z);scene.add(b);
+  const l=new THREE.SpotLight(0x88ccff,40,12,0.4,0.6);
+  l.position.set(x,H-0.2,z);l.target.position.set(x,0,z);
+  scene.add(l,l.target);
+}
+
+scene.add(new THREE.AmbientLight(0x203040,0.5));
+
+const flash=new THREE.SpotLight(0xfff2d0,120,25,0.35,0.5,1.5);
+flash.castShadow=true;camera.add(flash);flash.position.set(0.2,-0.1,0);
+flash.target.position.set(0,0,-1);camera.add(flash.target);
+scene.add(camera);
+
+const controls=new PointerLockControls(camera,document.body);
+const msg=document.getElementById('msg');
+msg.onclick=()=>controls.lock();
+controls.addEventListener('lock',()=>msg.style.display='none');
+controls.addEventListener('unlock',()=>msg.style.display='flex');
+
+const keys={};
+addEventListener('keydown',e=>{keys[e.code]=true;if(e.code==='KeyF')flash.visible=!flash.visible;});
+addEventListener('keyup',e=>keys[e.code]=false);
+
+const clock=new THREE.Clock();
+function animate(){
+  requestAnimationFrame(animate);
+  const dt=Math.min(clock.getDelta(),0.05);
+  if(controls.isLocked){
+    const speed=(keys.ShiftLeft?6:3)*dt;
+    if(keys.KeyW)controls.moveForward(speed);
+    if(keys.KeyS)controls.moveForward(-speed);
+    if(keys.KeyA)controls.moveRight(-speed);
+    if(keys.KeyD)controls.moveRight(speed);
+    const p=camera.position;
+    p.x=THREE.MathUtils.clamp(p.x,-W/2+0.6,W/2-0.6);
+    p.z=THREE.MathUtils.clamp(p.z,-L/2+0.6,L/2-0.6);
+    p.y=1.6;
+  }
+  water.material.opacity=0.8+Math.sin(clock.elapsedTime*1.5)*0.04;
+  renderer.render(scene,camera);
+}
+animate();
+addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;
+  camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);});
+</script>
+</body>
+</html>
