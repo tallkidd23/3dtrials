@@ -187,9 +187,59 @@ scene.add(ceilingVault);
 const leftWall=mesh(new THREE.PlaneGeometry(L,H),wainscotMat,-W/2,H/2,0);leftWall.rotation.y=Math.PI/2;
 const rightWall=mesh(new THREE.PlaneGeometry(L,H),wainscotMat,W/2,H/2,0);rightWall.rotation.y=-Math.PI/2;
 const backWall=mesh(new THREE.PlaneGeometry(W,H),wainscotMat,0,H/2,-L/2);
-const frontWall=mesh(new THREE.PlaneGeometry(W,H),darkWood,0,H/2,L/2);frontWall.rotation.y=Math.PI;
 
-mesh(new THREE.PlaneGeometry(2.4,2.5),new THREE.MeshBasicMaterial({color:0x152230,transparent:true,opacity:0.85}),0,1.4,L/2-0.02).rotation.y=Math.PI;
+const frontWallLeft=mesh(new THREE.PlaneGeometry((W-2.2)/2,H),darkWood,-(W/2+(W-2.2)/4-W/2+1.1)/2,H/2,L/2);frontWallLeft.rotation.y=Math.PI;
+const frontWallRight=mesh(new THREE.PlaneGeometry((W-2.2)/2,H),darkWood,(W/2+(W-2.2)/4-W/2+1.1)/2,H/2,L/2);frontWallRight.rotation.y=Math.PI;
+const frontWallTop=mesh(new THREE.PlaneGeometry(2.2,H-2.6),darkWood,0,H-(H-2.6)/2,L/2);frontWallTop.rotation.y=Math.PI;
+
+const streetSky=mesh(new THREE.PlaneGeometry(16,8),new THREE.MeshBasicMaterial({color:0x0a101d}),0,3.5,L/2+4.0);streetSky.rotation.y=Math.PI;
+const streetGround=mesh(new THREE.PlaneGeometry(16,8),new THREE.MeshStandardMaterial({color:0x151618,roughness:0.9}),0,0,L/2+4.0);streetGround.rotation.x=-Math.PI/2;
+const streetBldg=mesh(new THREE.PlaneGeometry(16,6),new THREE.MeshStandardMaterial({color:0x181c22,roughness:0.8}),0,3.0,L/2+7.5);streetBldg.rotation.y=Math.PI;
+
+for(let bx=-6;bx<=6;bx+=3.0){
+  for(let by=1.8;by<=4.5;by+=1.4){
+    const winLight=mesh(new THREE.PlaneGeometry(1.2,0.9),new THREE.MeshBasicMaterial({color:Math.random()>0.3?0xffd175:0x223344}),bx,by,L/2+7.4);
+    winLight.rotation.y=Math.PI;
+  }
+}
+const streetLight=new THREE.PointLight(0xffb86c,4,12,1.8);
+streetLight.position.set(-1.8,2.8,L/2+2.2);
+scene.add(streetLight);
+
+const winW=2.2,winH=1.8,winY=1.7,winZ=L/2;
+mesh(new THREE.BoxGeometry(winW+0.1,0.06,0.12),darkWood,-1.6,winY+winH/2,winZ);
+mesh(new THREE.BoxGeometry(winW+0.1,0.06,0.12),darkWood,-1.6,winY-winH/2,winZ);
+mesh(new THREE.BoxGeometry(0.06,winH,0.12),darkWood,-1.6-winW/2,winY,winZ);
+mesh(new THREE.BoxGeometry(0.06,winH,0.12),darkWood,-1.6+winW/2,winY,winZ);
+mesh(new THREE.BoxGeometry(0.04,winH,0.04),darkWood,-1.6,winY,winZ);
+
+const winSill=mesh(new THREE.BoxGeometry(winW+0.2,0.08,0.48),barTopMat,-1.6,1.06,winZ-0.18);
+addBox(-1.6-(winW+0.2)/2,-1.6+(winW+0.2)/2,winZ-0.42,winZ);
+
+for(let s=0;s<2;s++){
+  const stoolX=-1.6+(s===0?-0.55:0.55);
+  const stoolZ=winZ-0.75;
+  mesh(new THREE.CylinderGeometry(0.2,0.2,0.05,16),darkWood,stoolX,0.75,stoolZ);
+  mesh(new THREE.CylinderGeometry(0.03,0.03,0.75,8),darkWood,stoolX,0.37,stoolZ);
+  for(const dy of [-0.08,0,0.08]){
+    mesh(new THREE.BoxGeometry(0.02,0.42,0.04),darkWood,stoolX+0.12,1.0,stoolZ+dy);
+  }
+  addBox(stoolX-0.2,stoolX+0.2,stoolZ-0.2,stoolZ+0.2);
+
+  const coaster=new THREE.Mesh(new THREE.BoxGeometry(0.1,0.002,0.1),new THREE.MeshStandardMaterial({color:0x1a1a1a,roughness:0.9}));
+  coaster.position.set(stoolX,1.1,winZ-0.22);
+  scene.add(coaster);
+
+  const pint=new THREE.Mesh(new THREE.CylinderGeometry(0.042,0.03,0.13,14,1,true),new THREE.MeshStandardMaterial({color:0xffffff,roughness:0.1,transparent:true,opacity:0.42}));
+  pint.position.set(stoolX,1.1+0.13/2,winZ-0.22);
+  scene.add(pint);
+
+  const beer=new THREE.Mesh(new THREE.CylinderGeometry(0.039,0.029,0.1,14),new THREE.MeshStandardMaterial({color:s===0?0xd88a18:0xf0c030,transparent:true,opacity:0.85,roughness:0.2}));
+  beer.position.set(stoolX,1.1+0.05+0.006,winZ-0.22);
+  scene.add(beer);
+}
+
+mesh(new THREE.PlaneGeometry(1.6,2.5),new THREE.MeshBasicMaterial({color:0x101b26,transparent:true,opacity:0.4}),1.2,1.4,L/2-0.02).rotation.y=Math.PI;
 
 const barW=1.1,barL=8.6,barX=-1.4,barZ=-0.4;
 mesh(new THREE.BoxGeometry(barW,1.08,barL),darkWood,barX,0.54,barZ);
