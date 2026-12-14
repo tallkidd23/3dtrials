@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ASC Terrain Viewer</title>
+<style>
+  body { background:#111; color:#0f0; font-family:monospace; margin:0; padding:12px; }
+  canvas { image-rendering:pixelated; border:2px solid #0f0; max-width:100%; display:block; margin-top:10px; }
+  #info { margin-top:8px; min-height:1.4em; }
+  label { display:inline-block; margin-right:12px; }
+  #dl { color:#0f0; display:none; margin-top:10px; font-size:16px; }
+</style>
+</head>
+<body>
+<h2>ASC Terrain Viewer</h2>
+<input type="file" id="file">
+<div>
+  <label>Zoom <input type="range" id="zoom" min="4" max="30" value="16"></label>
+  <label><input type="checkbox" id="shade" checked> Hillshade</label>
+</div>
+<canvas id="c"></canvas>
+<div id="info">Choose a .asc file to begin.</div>
+<a id="dl">Download grid as text</a>
+
+<script>
+let H = null, grid = null, min = 0, max = 0;
+const cv = document.getElementById('c');
+const ctx = cv.getContext('2d');
+const info = document.getElementById('info');
+
+function parseASC(text) {
+  const lines = text.trim().split(/\r?\n/);
+  const h = {};
+  let i = 0;
+  while (i < lines.length && /^[A-Za-z_]/.test(lines[i].trim())) {
+    const [k, v] = lines[i].trim().split(/\s+/);
+    h[k.toLowerCase()] = parseFloat(v);
+    i++;
+  }
+  const nodata = h.nodata_value ?? -9999;
+  const rows = lines.slice(i).map(l => l.trim().split(/\s+/).map(Number));
+  return { h, nodata, rows };
+}
+
+function ramp(t) {
+  const stops = [
+    [0.0, [20, 60, 140]],
+    [0.25, [40, 140, 70]],
+    [0.5, [200, 190, 80]],
+    [0.75, [150, 100, 60]],
+    [1.0, [250, 250, 250]]
+  ];
+  for (let i = 1; i < stops.length; i++) {
+    if (t <= stops[i][0]) {
+      const [t0, c0] = stops[i - 1], [t1, c1] = stops[i];
+      const f = (t - t0) / (t1 - t0);
+      return c0.map((v, k) => v + (c1[k] - v) * f);
+    }
+  }
+  return stops[stops.length - 1][1];
+}
+
+function draw() {
+  if (!grid) return;
+  const z = +document.getElementById('zoom').value;
+  const useShade = document.getElementById('shade').checked;
+  const rows = grid.length, cols = grid[0].length;
+  const cell = H.cellsize;
+  const mPerDegY = 111320;
+  const mPerDegX = 111320 * Math.cos((H.yllcorner + rows * cell / 2) * Math.PI / 180);
+  const dx = cell * mPerDegX, dy = cell * mPerDegY;
+
+  const off = document.createElement('canvas');
+  off.width = cols; off.height = rows;
+  const octx = off.getContext('2d');
+  const img = octx.createImageData(cols, rows);
+
+  const get = (r, c) => {
+    r = Math.max(0, Math.min(rows - 1, r));
+    c = Math.max(0, Math.min(cols - 1, c));
+    return grid[r][c];
+  };
+  const az = 315 * Math.PI / 180, alt = 45 * Math.PI / 180;
+
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      const v = grid[r][c];
+      const p = (r * cols + c) * 4;
+      if (v === null) { img.data[p + 3] = 0; continue; }
+      let col = ramp((v - min) / (max - min || 1));
+      let s = 1;
+      if (useShade) {
+        const dzdx = (get(r, c + 1) - get(r, c - 1)) / (2 * dx);
+        const dzdy = (get(r + 1, c) - get(r - 1, c)) / (2 * dy);
+        const slope = Math.atan(Math.hypot(dzdx, dzdy) * 2);
+        const aspect = Math.atan2(dzdy, -dzdx);
+        s = Math.cos(Math.PI / 2 - alt) * Math.cos(slope) +
+            Math.sin(Math.PI / 2 - alt) * Math.sin(slope) * Math.cos(az - aspect - Math.PI / 2);
+        s = Math.max(0.2, Math.min(1.2, s + 0.15));
+      }
+      img.data[p] = Math.min(255, col[0] * s);
+      img.data[p + 1] = Math.min(255, col[1] * s);
+      img.data[p + 2] = Math.min(255, col[2] * s);
+      img.data[p + 3] = 255;
+    }
+  }
+  octx.putImageData(img, 0, 0);
+  cv.width = cols * z;
+  cv.height = rows * z;
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(off, 0, 0, cv.width, cv.height);
+}
+
+document.getElementById('file').addEventListener('change', e => {
+  const f = e.target.files[0];
+  if (!f) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    const { h, nodata, rows } = parseASC(reader.result);
+    H = h;
+    grid = rows.map(r => r.map(v => (v === nodata ? null : v)));
+    let mn = Infinity, mx = -Infinity;
+    for (const r of grid) for (const v of r) { if (v !== null) { if (v < mn) mn = v; if (v > mx) mx = v; } }
+    min = mn; max = mx;
+    info.textContent = `${H.ncols}x${H.nrows} cells | elevation ${min.toFixed(1)} to ${max.toFixed(1)} m | cellsize ${H.cellsize} | ll ${H.yllcorner}, ${H.xllcorner}`;
+    draw();
+    const out = { header: H, nodata, min, max, grid: grid.map(r => r.map(v => v === null ? null : Math.round(v * 10) / 10)) };
+    const a = document.getElementById('dl');
+    a.href = URL.createObjectURL(new Blob([JSON.stringify(out)], { type: 'text/plain' }));
+    a.download = 'dolores_grid.txt';
+    a.style.display = 'inline';
+  };
+  reader.readAsText(f);
+});
+
+document.getElementById('zoom').addEventListener('input', draw);
+document.getElementById('shade').addEventListener('change', draw);
+
+cv.addEventListener('mousemove', e => {
+  if (!grid) return;
+  const rect = cv.getBoundingClientRect();
+  const sx = cv.width / rect.width, sy = cv.height / rect.height;
+  const z = +document.getElementById('zoom').value;
+  const c = Math.floor((e.clientX - rect.left) * sx / z);
+  const r = Math.floor((e.clientY - rect.top) * sy / z);
+  if (r < 0 || c < 0 || r >= grid.length || c >= grid[0].length) return;
+  const lon = H.xllcorner + (c + 0.5) * H.cellsize;
+  const lat = H.yllcorner + (grid.length - r - 0.5) * H.cellsize;
+  const v = grid[r][c];
+  info.textContent = `col ${c}, row ${r} | ${lat.toFixed(5)}, ${lon.toFixed(5)} | ` +
+    (v === null ? 'no data' : v.toFixed(2) + ' m');
+});
+</script>
+</body>
+</html>
