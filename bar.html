@@ -301,6 +301,151 @@ for(let i=0;i<22;i++){
   scene.add(b);
 }
 
+const clearGlassMat=new THREE.MeshPhysicalMaterial({
+  color:0xffffff,
+  transmission:0.92,
+  opacity:1,
+  transparent:true,
+  roughness:0.04,
+  ior:1.5,
+  thickness:0.18
+});
+
+function makeRocksGlass(drinkColor=null,hasIce=false){
+  const g=new THREE.Group();
+  const r=0.038,h=0.085;
+  const glass=new THREE.Mesh(new THREE.CylinderGeometry(r*1.05,r*0.9,h,16,1,true),clearGlassMat);
+  glass.position.y=h/2;
+  g.add(glass);
+  const base=new THREE.Mesh(new THREE.CylinderGeometry(r*0.9,r*0.88,0.012,16),clearGlassMat);
+  base.position.y=0.006;
+  g.add(base);
+
+  if(drinkColor!==null){
+    const liqH=h*0.55;
+    const liqMat=new THREE.MeshPhysicalMaterial({
+      color:drinkColor,
+      transmission:0.7,
+      transparent:true,
+      roughness:0.1,
+      ior:1.35,
+      thickness:0.15
+    });
+    const liq=new THREE.Mesh(new THREE.CylinderGeometry(r*0.96,r*0.86,liqH,16),liqMat);
+    liq.position.y=liqH/2+0.012;
+    g.add(liq);
+
+    if(hasIce){
+      const iceMat=new THREE.MeshPhysicalMaterial({
+        color:0xffffff,
+        transmission:0.9,
+        transparent:true,
+        roughness:0.25,
+        ior:1.31,
+        thickness:0.2
+      });
+      const ice=new THREE.Mesh(new THREE.BoxGeometry(0.024,0.024,0.024),iceMat);
+      ice.position.set(0.005,liqH*0.7,0.005);
+      ice.rotation.set(0.2,0.4,0.1);
+      g.add(ice);
+    }
+  }
+  return g;
+}
+
+function makePintGlass(beerColor=null){
+  const g=new THREE.Group();
+  const rT=0.042,rB=0.03,h=0.13;
+  const pint=new THREE.Mesh(new THREE.CylinderGeometry(rT,rB,h,16,1,true),clearGlassMat);
+  pint.position.y=h/2;
+  g.add(pint);
+  const b=new THREE.Mesh(new THREE.CylinderGeometry(rB,rB*0.98,0.012,16),clearGlassMat);
+  b.position.y=0.006;
+  g.add(b);
+
+  if(beerColor!==null){
+    const bH=h*0.78;
+    const beerMat=new THREE.MeshPhysicalMaterial({
+      color:beerColor,
+      transmission:0.65,
+      transparent:true,
+      roughness:0.15,
+      ior:1.34,
+      thickness:0.25
+    });
+    const beer=new THREE.Mesh(new THREE.CylinderGeometry(rT*0.92,rB*0.95,bH,16),beerMat);
+    beer.position.y=bH/2+0.012;
+    g.add(beer);
+
+    const foamMat=new THREE.MeshStandardMaterial({color:0xfffae8,roughness:0.9});
+    const foam=new THREE.Mesh(new THREE.CylinderGeometry(rT*0.94,rT*0.91,0.016,16),foamMat);
+    foam.position.y=bH+0.018;
+    g.add(foam);
+  }
+  return g;
+}
+
+function makeShotGlass(){
+  const g=new THREE.Group();
+  const rT=0.022,rB=0.016,h=0.055;
+  const sg=new THREE.Mesh(new THREE.CylinderGeometry(rT,rB,h,14,1,true),clearGlassMat);
+  sg.position.y=h/2;
+  g.add(sg);
+  const base=new THREE.Mesh(new THREE.CylinderGeometry(rB,rB*0.95,0.014,14),clearGlassMat);
+  base.position.y=0.007;
+  g.add(base);
+  return g;
+}
+
+function makeNapkinCoaster(){
+  const c=new THREE.Mesh(
+    new THREE.BoxGeometry(0.1,0.002,0.1),
+    new THREE.MeshStandardMaterial({color:0x1a1a1a,roughness:0.9})
+  );
+  return c;
+}
+
+const counterY=1.16;
+const topZ_list=[-3.6,-2.4,-1.2,0.0,1.2,2.4,3.2];
+const drinkSpecs=[
+  {type:'pint',beer:0xd88a18,coaster:true,offsetZ:0.0},
+  {type:'rocks',drink:0x994405,ice:true,coaster:true,offsetZ:0.05},
+  {type:'pint',beer:0x401502,coaster:true,offsetZ:-0.04},
+  {type:'rocks',drink:0xdd1100,ice:true,coaster:true,offsetZ:0.02},
+  {type:'pint',beer:0xf0c030,coaster:true,offsetZ:0.03},
+  {type:'rocks',drink:0xd48817,ice:true,coaster:true,offsetZ:-0.06},
+  {type:'rocks',drink:null,ice:false,coaster:true,offsetZ:0.0}
+];
+
+drinkSpecs.forEach((spec,i)=>{
+  const z=topZ_list[i]+spec.offsetZ;
+  const x=barX+barW/2-0.12;
+
+  if(spec.coaster){
+    const coaster=makeNapkinCoaster();
+    coaster.position.set(x,counterY,z);
+    coaster.rotation.y=(i*0.35);
+    scene.add(coaster);
+  }
+
+  let gl;
+  if(spec.type==='pint'){
+    gl=makePintGlass(spec.beer);
+  }else{
+    gl=makeRocksGlass(spec.drink,spec.ice);
+  }
+  gl.position.set(x,counterY+0.002,z);
+  scene.add(gl);
+});
+
+for(let r=0;r<2;r++){
+  for(let c=0;c<3;c++){
+    const sg=makeShotGlass();
+    sg.position.set(barX+0.12+r*0.06,counterY,barZ-barL/2+0.8+c*0.06);
+    scene.add(sg);
+  }
+}
+
 for(let i=0;i<7;i++){
   const sz=barZ-barL/2+0.7+i*1.2;
   const sx=barX+0.85;
