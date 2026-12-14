@@ -188,9 +188,19 @@ const leftWall=mesh(new THREE.PlaneGeometry(L,H),wainscotMat,-W/2,H/2,0);leftWal
 const rightWall=mesh(new THREE.PlaneGeometry(L,H),wainscotMat,W/2,H/2,0);rightWall.rotation.y=-Math.PI/2;
 const backWall=mesh(new THREE.PlaneGeometry(W,H),wainscotMat,0,H/2,-L/2);
 
-const frontWallLeft=mesh(new THREE.PlaneGeometry((W-2.2)/2,H),darkWood,-(W/2+(W-2.2)/4-W/2+1.1)/2,H/2,L/2);frontWallLeft.rotation.y=Math.PI;
-const frontWallRight=mesh(new THREE.PlaneGeometry((W-2.2)/2,H),darkWood,(W/2+(W-2.2)/4-W/2+1.1)/2,H/2,L/2);frontWallRight.rotation.y=Math.PI;
-const frontWallTop=mesh(new THREE.PlaneGeometry(2.2,H-2.6),darkWood,0,H-(H-2.6)/2,L/2);frontWallTop.rotation.y=Math.PI;
+function frontPiece(x0,x1,y0,y1){
+  const m=mesh(new THREE.PlaneGeometry(x1-x0,y1-y0),darkWood,(x0+x1)/2,(y0+y1)/2,L/2);
+  m.rotation.y=Math.PI;
+  return m;
+}
+const winX0=-2.7,winX1=-0.5,winB=0.8,winT=2.6;
+const doorX0=1.0,doorX1=2.4,doorT=2.4;
+frontPiece(-W/2,winX0,0,H);
+frontPiece(winX0,winX1,0,winB);
+frontPiece(winX0,winX1,winT,H);
+frontPiece(winX1,doorX0,0,H);
+frontPiece(doorX0,doorX1,doorT,H);
+frontPiece(doorX1,W/2,0,H);
 
 const streetSky=mesh(new THREE.PlaneGeometry(16,8),new THREE.MeshBasicMaterial({color:0x0a101d}),0,3.5,L/2+4.0);streetSky.rotation.y=Math.PI;
 const streetGround=mesh(new THREE.PlaneGeometry(16,8),new THREE.MeshStandardMaterial({color:0x151618,roughness:0.9}),0,0,L/2+4.0);streetGround.rotation.x=-Math.PI/2;
@@ -206,18 +216,18 @@ const streetLight=new THREE.PointLight(0xffb86c,4,12,1.8);
 streetLight.position.set(-1.8,2.8,L/2+2.2);
 scene.add(streetLight);
 
-const winW=2.2,winH=1.8,winY=1.7,winZ=L/2;
-mesh(new THREE.BoxGeometry(winW+0.1,0.06,0.12),darkWood,-1.6,winY+winH/2,winZ);
-mesh(new THREE.BoxGeometry(winW+0.1,0.06,0.12),darkWood,-1.6,winY-winH/2,winZ);
-mesh(new THREE.BoxGeometry(0.06,winH,0.12),darkWood,-1.6-winW/2,winY,winZ);
-mesh(new THREE.BoxGeometry(0.06,winH,0.12),darkWood,-1.6+winW/2,winY,winZ);
-mesh(new THREE.BoxGeometry(0.04,winH,0.04),darkWood,-1.6,winY,winZ);
+const winW=winX1-winX0,winH=winT-winB,winCX=(winX0+winX1)/2,winY=(winT+winB)/2,winZ=L/2;
+mesh(new THREE.BoxGeometry(winW+0.1,0.06,0.12),darkWood,winCX,winT,winZ);
+mesh(new THREE.BoxGeometry(winW+0.1,0.06,0.12),darkWood,winCX,winB,winZ);
+mesh(new THREE.BoxGeometry(0.06,winH,0.12),darkWood,winX0,winY,winZ);
+mesh(new THREE.BoxGeometry(0.06,winH,0.12),darkWood,winX1,winY,winZ);
+mesh(new THREE.BoxGeometry(0.04,winH,0.04),darkWood,winCX,winY,winZ);
 
-const winSill=mesh(new THREE.BoxGeometry(winW+0.2,0.08,0.48),barTopMat,-1.6,1.06,winZ-0.18);
-addBox(-1.6-(winW+0.2)/2,-1.6+(winW+0.2)/2,winZ-0.42,winZ);
+mesh(new THREE.BoxGeometry(winW+0.2,0.08,0.48),barTopMat,winCX,1.06,winZ-0.18);
+addBox(winX0-0.1,winX1+0.1,winZ-0.42,winZ);
 
 for(let s=0;s<2;s++){
-  const stoolX=-1.6+(s===0?-0.55:0.55);
+  const stoolX=winCX+(s===0?-0.55:0.55);
   const stoolZ=winZ-0.75;
   mesh(new THREE.CylinderGeometry(0.2,0.2,0.05,16),darkWood,stoolX,0.75,stoolZ);
   mesh(new THREE.CylinderGeometry(0.03,0.03,0.75,8),darkWood,stoolX,0.37,stoolZ);
@@ -239,7 +249,26 @@ for(let s=0;s<2;s++){
   scene.add(beer);
 }
 
-mesh(new THREE.PlaneGeometry(1.6,2.5),new THREE.MeshBasicMaterial({color:0x101b26,transparent:true,opacity:0.4}),1.2,1.4,L/2-0.02).rotation.y=Math.PI;
+const doorCX=(doorX0+doorX1)/2,doorW=doorX1-doorX0,doorZ=L/2-0.06;
+const doorPBR=makePBRWood(256,256,7,22,42,13);
+doorPBR.color.center.set(0.5,0.5);doorPBR.color.rotation=Math.PI/2;
+const doorMat=new THREE.MeshStandardMaterial({map:doorPBR.color,roughness:0.85,metalness:0.02});
+const ironMat=new THREE.MeshStandardMaterial({color:0x0e0e0f,roughness:0.55,metalness:0.8});
+const doorSlab=mesh(new THREE.BoxGeometry(doorW-0.08,doorT-0.04,0.12),doorMat,doorCX,doorT/2,doorZ);
+mesh(new THREE.BoxGeometry(0.12,doorT,0.2),darkWood,doorX0+0.04,doorT/2,L/2-0.08);
+mesh(new THREE.BoxGeometry(0.12,doorT,0.2),darkWood,doorX1-0.04,doorT/2,L/2-0.08);
+mesh(new THREE.BoxGeometry(doorW+0.4,0.2,0.26),darkWood,doorCX,doorT+0.1,L/2-0.1);
+for(const sy of [0.45,1.2,1.95]){
+  mesh(new THREE.BoxGeometry(doorW-0.12,0.1,0.03),ironMat,doorCX,sy,doorZ-0.075);
+  for(let k=0;k<6;k++){
+    mesh(new THREE.CylinderGeometry(0.018,0.018,0.02,8),ironMat,doorX0+0.15+k*(doorW-0.3)/5,sy,doorZ-0.095).rotation.x=Math.PI/2;
+  }
+}
+const ringHandle=mesh(new THREE.TorusGeometry(0.07,0.012,8,20),ironMat,doorX0+0.28,1.1,doorZ-0.1);
+mesh(new THREE.CylinderGeometry(0.04,0.04,0.02,12),ironMat,doorX0+0.28,1.1,doorZ-0.085).rotation.x=Math.PI/2;
+const doorGlow=new THREE.PointLight(0xffa860,2,3.5,2);
+doorGlow.position.set(doorCX,2.2,L/2-0.8);
+scene.add(doorGlow);
 
 const barW=1.1,barL=8.6,barX=-1.4,barZ=-0.4;
 mesh(new THREE.BoxGeometry(barW,1.08,barL),darkWood,barX,0.54,barZ);
@@ -251,7 +280,8 @@ redUnderLight.position.set(barX+0.55,0.4,barZ);
 scene.add(redUnderLight);
 mesh(new THREE.BoxGeometry(0.04,0.04,barL),new THREE.MeshBasicMaterial({color:0xff1000}),barX+0.52,0.7,barZ);
 
-mesh(new THREE.PlaneGeometry(barL,1.9),new THREE.MeshStandardMaterial({color:0x444444,metalness:0.95,roughness:0.05}),barX-barW/2-0.02,1.9,barZ).rotation.y=Math.PI/2;
+const backMirror=mesh(new THREE.PlaneGeometry(8.6,2.4),new THREE.MeshStandardMaterial({color:0x2a2018,roughness:0.3,metalness:0.6}),-W/2+0.02,2.1,barZ);
+backMirror.rotation.y=Math.PI/2;
 
 const bodyGeos={
   whiskey:new THREE.BoxGeometry(0.075,0.18,0.075),
@@ -339,19 +369,23 @@ function createBottleInstance(presetIdx,withSpout=false){
   return g;
 }
 
-for(const ty of [1.32,1.72,2.12]){
-  mesh(new THREE.BoxGeometry(0.24,0.03,barL),darkWood,barX-0.7,ty,barZ);
-  const tierLight=new THREE.PointLight(0xffbe66,3.5,4.5,2);
-  tierLight.position.set(barX-0.58,ty+0.16,barZ);
-  scene.add(tierLight);
-  const shelfCount=24;
+const shelfX=-W/2+0.16;
+const bottleTiers=[0.95,1.4,1.85,2.3,2.75];
+for(const ty of bottleTiers){
+  mesh(new THREE.BoxGeometry(0.28,0.03,8.6),darkWood,shelfX,ty,barZ);
+  const shelfCount=30;
   for(let i=0;i<shelfCount;i++){
     const idx=(i*5+Math.floor(ty*10))%sharedBottleMaterials.length;
     const b=createBottleInstance(idx,false);
-    b.position.set(barX-0.7,ty+0.015,barZ-barL/2+0.35+i*(barL-0.7)/shelfCount);
-    b.rotation.y=-Math.PI/2;
+    b.position.set(shelfX+0.03,ty+0.015,barZ-4.0+i*(8.0/(shelfCount-1)));
+    b.rotation.y=Math.PI/2;
     scene.add(b);
   }
+}
+for(const lz of [-3.0,-0.4,2.2]){
+  const wl=new THREE.PointLight(0xffbe66,3.5,4.5,2);
+  wl.position.set(-W/2+0.9,2.0,lz);
+  scene.add(wl);
 }
 
 for(let i=0;i<22;i++){
@@ -549,8 +583,8 @@ function makePottedPlant(potStyle='terra',plantType='monstera',scale=1.0){
 const plantWallX=-W/2+0.32;
 const shelfWood=new THREE.MeshStandardMaterial({color:0x1a0f0a,roughness:0.6});
 
-const plantShelf1=mesh(new THREE.BoxGeometry(0.38,0.035,2.4),shelfWood,plantWallX,0.85,4.8);
-const plantShelf2=mesh(new THREE.BoxGeometry(0.38,0.035,2.2),shelfWood,plantWallX,1.65,4.9);
+mesh(new THREE.BoxGeometry(0.38,0.035,2.4),shelfWood,plantWallX,0.85,4.8);
+mesh(new THREE.BoxGeometry(0.38,0.035,2.2),shelfWood,plantWallX,1.65,4.9);
 
 const plantFloor1=makePottedPlant('terra','monstera',1.25);
 plantFloor1.position.set(plantWallX+0.12,0,3.9);
@@ -653,15 +687,15 @@ function makeArt(txt,bg='#3a1f14',fg='#ffd9aa'){
   const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;
   return new THREE.MeshStandardMaterial({map:t,roughness:0.4});
 }
-const artVic=mesh(new THREE.PlaneGeometry(0.8,1.0),makeArt('QUEEN\nVICTORIA','#251820','#ffd788'),barX-W/2+0.05,2.1,-1.0);artVic.rotation.y=Math.PI/2;
-const artBeer=mesh(new THREE.PlaneGeometry(0.7,0.9),makeArt('1867\nThe Beer\n1847','#14221a','#e6ffcc'),barX-W/2+0.05,2.0,-3.2);artBeer.rotation.y=Math.PI/2;
+const artVic=mesh(new THREE.PlaneGeometry(0.8,1.0),makeArt('QUEEN\nVICTORIA','#251820','#ffd788'),W/2-0.05,2.0,-2.6);artVic.rotation.y=-Math.PI/2;
+const artBeer=mesh(new THREE.PlaneGeometry(0.7,0.9),makeArt('1867\nThe Beer\n1847','#14221a','#e6ffcc'),W/2-0.05,2.0,-3.8);artBeer.rotation.y=-Math.PI/2;
 const artMap=mesh(new THREE.PlaneGeometry(1.2,0.8),makeArt('SAN FRANCISCO\nCASTRO MAP','#202028','#ffffff'),W/2-0.05,2.0,-1.0);artMap.rotation.y=-Math.PI/2;
 
 const flagC=document.createElement('canvas');flagC.width=300;flagC.height=180;const fg=flagC.getContext('2d');
 const cols=['#e40303','#ff8c00','#ffed00','#008026','#004dff','#750787'];
 cols.forEach((c,i)=>{fg.fillStyle=c;fg.fillRect(0,i*30,300,30);});
 const flagTex=new THREE.CanvasTexture(flagC);flagTex.colorSpace=THREE.SRGBColorSpace;
-const flagInside=mesh(new THREE.PlaneGeometry(1.1,0.65),new THREE.MeshBasicMaterial({map:flagTex,side:THREE.DoubleSide}),barX+0.3,2.4,-L/2+0.8);
+const flagInside=mesh(new THREE.PlaneGeometry(1.1,0.65),new THREE.MeshBasicMaterial({map:flagTex,side:THREE.DoubleSide}),-1.0,3.0,-L/2+0.8);
 flagInside.rotation.y=Math.PI/6;
 
 const tv=mesh(new THREE.BoxGeometry(1.1,0.65,0.08),new THREE.MeshBasicMaterial({color:0x08111a}),W/2-0.8,2.4,1.8);
@@ -674,14 +708,12 @@ ng.shadowColor='#ff2200';ng.shadowBlur=28;ng.fillStyle='#ff5522';
 const pairs=[['L','C'],['A','A'],['S','L'],['T','L']];
 pairs.forEach((p,i)=>{ng.fillText(p[0]+'  '+p[1],128,80+i*95);ng.fillText(p[0]+'  '+p[1],128,80+i*95);});
 const neonTex=new THREE.CanvasTexture(neonC);neonTex.colorSpace=THREE.SRGBColorSpace;
-const neonSign=mesh(new THREE.PlaneGeometry(1.0,2.0),new THREE.MeshBasicMaterial({map:neonTex,toneMapped:false}),0.9,2.8,L/2+0.4);
+const neonSign=mesh(new THREE.PlaneGeometry(1.0,2.0),new THREE.MeshBasicMaterial({map:neonTex,toneMapped:false}),doorCX+1.3,2.0,L/2+0.4);
 neonSign.rotation.y=Math.PI;
 
-const awning=mesh(new THREE.ConeGeometry(1.6,0.9,4),new THREE.MeshStandardMaterial({color:0x111111,roughness:0.9}),0,2.2,L/2+0.8);
-awning.rotation.y=Math.PI/4;awning.rotation.x=Math.PI/8;
 const awnC=document.createElement('canvas');awnC.width=256;awnC.height=64;const ag=awnC.getContext('2d');
 ag.fillStyle='#111';ag.fillRect(0,0,256,64);ag.fillStyle='#fff';ag.font='bold 44px sans-serif';ag.textAlign='center';ag.textBaseline='middle';ag.fillText('BAR',128,32);
-const awnSign=mesh(new THREE.PlaneGeometry(1.2,0.3),new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(awnC)}),0,1.9,L/2+1.2);
+const awnSign=mesh(new THREE.PlaneGeometry(1.2,0.3),new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(awnC)}),doorCX,doorT+0.45,L/2+0.1);
 awnSign.rotation.y=Math.PI;
 
 const fanPole=mesh(new THREE.CylinderGeometry(0.02,0.02,0.5),darkWood,0,H-0.25,-0.5);
