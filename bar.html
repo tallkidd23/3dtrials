@@ -122,7 +122,7 @@ function makePBRWood(width=512,height=512,plankCount=16,baseH=24,baseS=45,baseL=
 
   const colTex=new THREE.CanvasTexture(colorCanvas);colTex.wrapS=colTex.wrapT=THREE.RepeatWrapping;colTex.colorSpace=THREE.SRGBColorSpace;
   const norTex=new THREE.CanvasTexture(normalCanvas);norTex.wrapS=norTex.wrapT=THREE.RepeatWrapping;
-  const rouTex=new THREE.CanvasTexture(roughCanvas);rouTex.wrapS=roughTex.wrapT=THREE.RepeatWrapping;
+  const rouTex=new THREE.CanvasTexture(roughCanvas);rouTex.wrapS=rouTex.wrapT=THREE.RepeatWrapping;
 
   return {color:colTex,normal:norTex,roughness:rouTex};
 }
