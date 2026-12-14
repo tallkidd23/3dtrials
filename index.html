@@ -2,11 +2,23 @@
 <html>
 <head>
 <meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <title>Afterlight Pool</title>
 <style>
-  body{margin:0;overflow:hidden;background:#000;font-family:monospace}
+  html,body{margin:0;height:100%;overflow:hidden;background:#000;font-family:monospace;touch-action:none;-webkit-user-select:none;user-select:none}
+  canvas{display:block;touch-action:none}
   #msg{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;
-       color:#9fd;background:#000c;cursor:pointer;text-align:center;font-size:18px}
+       color:#9fd;background:#000c;cursor:pointer;text-align:center;font-size:18px;padding:20px;z-index:10}
+  #ui{position:fixed;inset:0;display:none;pointer-events:none;z-index:5}
+  .btn{position:absolute;pointer-events:auto;width:64px;height:64px;border-radius:50%;
+       border:2px solid #9fd8;background:#0a1a1fa0;color:#9fd;font-size:13px;display:flex;
+       align-items:center;justify-content:center;touch-action:none}
+  #bFlash{right:20px;bottom:calc(30px + env(safe-area-inset-bottom))}
+  #bRun{right:20px;bottom:calc(110px + env(safe-area-inset-bottom))}
+  #bMenu{right:16px;top:calc(16px + env(safe-area-inset-top));width:44px;height:44px}
+  #jBase,#jKnob{position:absolute;border-radius:50%;display:none;pointer-events:none}
+  #jBase{width:110px;height:110px;border:2px solid #9fd6;background:#9fd1}
+  #jKnob{width:50px;height:50px;background:#9fd6}
 </style>
 <script type="importmap">
 {"imports":{"three":"https://unpkg.com/three@0.160.0/build/three.module.js",
@@ -14,21 +26,30 @@
 </script>
 </head>
 <body>
-<div id="msg">Click to enter<br>WASD move · Mouse look · F flashlight · Shift run</div>
+<div id="msg"></div>
+<div id="ui">
+  <div id="jBase"></div><div id="jKnob"></div>
+  <div class="btn" id="bMenu">II</div>
+  <div class="btn" id="bRun">RUN</div>
+  <div class="btn" id="bFlash">LIGHT</div>
+</div>
 <script type="module">
 import * as THREE from 'three';
 import {PointerLockControls} from 'three/addons/controls/PointerLockControls.js';
+
+const isTouch=matchMedia('(pointer:coarse)').matches||('ontouchstart' in window);
 
 const scene=new THREE.Scene();
 scene.background=new THREE.Color(0x02060a);
 scene.fog=new THREE.FogExp2(0x02060a,0.045);
 
 const camera=new THREE.PerspectiveCamera(70,innerWidth/innerHeight,0.1,100);
+camera.rotation.order='YXZ';
 camera.position.set(0,1.6,12);
 
-const renderer=new THREE.WebGLRenderer({antialias:true});
+const renderer=new THREE.WebGLRenderer({antialias:!isTouch});
 renderer.setSize(innerWidth,innerHeight);
-renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+renderer.setPixelRatio(Math.min(devicePixelRatio,isTouch?1.5:2));
 renderer.shadowMap.enabled=true;
 renderer.toneMapping=THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure=1.0;
@@ -83,31 +104,99 @@ for(const [x,z] of [[-3,-6],[4,2],[-2,8]]){
 scene.add(new THREE.AmbientLight(0x203040,0.5));
 
 const flash=new THREE.SpotLight(0xfff2d0,120,25,0.35,0.5,1.5);
-flash.castShadow=true;camera.add(flash);flash.position.set(0.2,-0.1,0);
+flash.castShadow=!isTouch;camera.add(flash);flash.position.set(0.2,-0.1,0);
 flash.target.position.set(0,0,-1);camera.add(flash.target);
 scene.add(camera);
 
 const controls=new PointerLockControls(camera,document.body);
 const msg=document.getElementById('msg');
-msg.onclick=()=>controls.lock();
+const ui=document.getElementById('ui');
+let touchActive=false;
+
+msg.innerHTML=isTouch
+  ?'Tap to enter<br><br>Left thumb: move<br>Drag right side: look<br>LIGHT: flashlight · RUN: sprint<br>Best in landscape'
+  :'Click to enter<br>WASD move · Mouse look · F flashlight · Shift run';
+
+function startTouch(){
+  touchActive=true;msg.style.display='none';ui.style.display='block';
+  const el=document.documentElement;
+  if(el.requestFullscreen)el.requestFullscreen().catch(()=>{});
+  if(screen.orientation&&screen.orientation.lock)screen.orientation.lock('landscape').catch(()=>{});
+}
+msg.onclick=()=>{isTouch?startTouch():controls.lock();};
 controls.addEventListener('lock',()=>msg.style.display='none');
-controls.addEventListener('unlock',()=>msg.style.display='flex');
+controls.addEventListener('unlock',()=>{if(!touchActive)msg.style.display='flex';});
 
 const keys={};
 addEventListener('keydown',e=>{keys[e.code]=true;if(e.code==='KeyF')flash.visible=!flash.visible;});
 addEventListener('keyup',e=>keys[e.code]=false);
 
+// touch controls
+const jBase=document.getElementById('jBase'),jKnob=document.getElementById('jKnob');
+let moveId=null,lookId=null,jOx=0,jOy=0,jx=0,jy=0,lastX=0,lastY=0,touchRun=false;
+let yaw=0,pitch=0;
+const JR=55;
+const cv=renderer.domElement;
+cv.addEventListener('touchstart',e=>{
+  e.preventDefault();
+  for(const t of e.changedTouches){
+    if(t.clientX<innerWidth/2&&moveId===null){
+      moveId=t.identifier;jOx=t.clientX;jOy=t.clientY;jx=jy=0;
+      jBase.style.cssText='display:block;left:'+(jOx-55)+'px;top:'+(jOy-55)+'px';
+      jKnob.style.cssText='display:block;left:'+(jOx-25)+'px;top:'+(jOy-25)+'px';
+    }else if(lookId===null){
+      lookId=t.identifier;lastX=t.clientX;lastY=t.clientY;
+    }
+  }
+},{passive:false});
+cv.addEventListener('touchmove',e=>{
+  e.preventDefault();
+  for(const t of e.changedTouches){
+    if(t.identifier===moveId){
+      let dx=t.clientX-jOx,dy=t.clientY-jOy;
+      const d=Math.hypot(dx,dy);
+      if(d>JR){dx*=JR/d;dy*=JR/d;}
+      jx=dx/JR;jy=dy/JR;
+      jKnob.style.left=(jOx+dx-25)+'px';jKnob.style.top=(jOy+dy-25)+'px';
+    }else if(t.identifier===lookId){
+      yaw-=(t.clientX-lastX)*0.005;
+      pitch-=(t.clientY-lastY)*0.005;
+      pitch=THREE.MathUtils.clamp(pitch,-1.4,1.4);
+      lastX=t.clientX;lastY=t.clientY;
+    }
+  }
+},{passive:false});
+function endTouch(e){
+  for(const t of e.changedTouches){
+    if(t.identifier===moveId){moveId=null;jx=jy=0;jBase.style.display=jKnob.style.display='none';}
+    if(t.identifier===lookId)lookId=null;
+  }
+}
+cv.addEventListener('touchend',endTouch);
+cv.addEventListener('touchcancel',endTouch);
+
+document.getElementById('bFlash').addEventListener('touchstart',e=>{e.preventDefault();flash.visible=!flash.visible;},{passive:false});
+document.getElementById('bRun').addEventListener('touchstart',e=>{e.preventDefault();touchRun=!touchRun;e.currentTarget.style.background=touchRun?'#9fd6':'#0a1a1fa0';},{passive:false});
+document.getElementById('bMenu').addEventListener('touchstart',e=>{e.preventDefault();touchActive=false;ui.style.display='none';msg.style.display='flex';},{passive:false});
+
 const clock=new THREE.Clock();
 function animate(){
   requestAnimationFrame(animate);
   const dt=Math.min(clock.getDelta(),0.05);
+  const p=camera.position;
   if(controls.isLocked){
     const speed=(keys.ShiftLeft?6:3)*dt;
     if(keys.KeyW)controls.moveForward(speed);
     if(keys.KeyS)controls.moveForward(-speed);
     if(keys.KeyA)controls.moveRight(-speed);
     if(keys.KeyD)controls.moveRight(speed);
-    const p=camera.position;
+  }else if(touchActive){
+    camera.rotation.set(pitch,yaw,0,'YXZ');
+    const speed=(touchRun?6:3)*dt,fwd=-jy,rt=jx;
+    p.x+=(-Math.sin(yaw)*fwd+Math.cos(yaw)*rt)*speed;
+    p.z+=(-Math.cos(yaw)*fwd-Math.sin(yaw)*rt)*speed;
+  }
+  if(controls.isLocked||touchActive){
     p.x=THREE.MathUtils.clamp(p.x,-W/2+0.6,W/2-0.6);
     p.z=THREE.MathUtils.clamp(p.z,-L/2+0.6,L/2-0.6);
     p.y=1.6;
