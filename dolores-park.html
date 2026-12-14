@@ -659,6 +659,88 @@ restroom(24,-197,10,5);
   scene.add(g);
 }
 
+/* ---------- hill bombers down Dolores Street ---------- */
+const bombers=[];
+{
+  const skinM=['#f1c9a5','#d9a273','#a8734a','#7a4e32'].map(c=>new THREE.MeshLambertMaterial({color:c}));
+  const shirtM=['#d94a4a','#3d7ad9','#f2c14e','#58b368','#b05fd1','#f28a3d','#42b8c4','#e87aa0'].map(c=>new THREE.MeshLambertMaterial({color:c}));
+  const pantM=['#2f4e7e','#3a3a40','#7a6a52','#9aa7b8'].map(c=>new THREE.MeshLambertMaterial({color:c}));
+  const darkM=new THREE.MeshLambertMaterial({color:0x1b1b1d});
+  const frameMs=['#c33333','#2a6fd1','#e5b72e','#2aa56b','#222222'].map(c=>new THREE.MeshLambertMaterial({color:c}));
+  const boardMs=['#c4452e','#2f6fb3','#e5b72e','#4b3b2a','#2aa56b'].map(c=>new THREE.MeshLambertMaterial({color:c}));
+  const legG=new THREE.BoxGeometry(0.16,0.8,0.16),torsoG=new THREE.BoxGeometry(0.38,0.6,0.22),headG=new THREE.SphereGeometry(0.12,8,6),armG=new THREE.BoxGeometry(0.1,0.6,0.1);
+  const wheelG=new THREE.TorusGeometry(0.34,0.025,6,18).rotateY(Math.PI/2);
+  const spokeG=new THREE.BoxGeometry(0.01,0.66,0.01);
+  const swG=new THREE.CylinderGeometry(0.035,0.035,0.05,8).rotateZ(Math.PI/2);
+  const bar=(w,h,d)=>new THREE.BoxGeometry(w,h,d);
+  function mk(geo,mat,x,y,z,parent){const m=new THREE.Mesh(geo,mat);m.position.set(x,y,z);parent.add(m);return m;}
+  function buildPerson(parent,x,y,z,pose){
+    const g=new THREE.Group();g.position.set(x,y,z);parent.add(g);
+    const sh=pick(shirtM),pt=pick(pantM),sk=pick(skinM);
+    if(pose==='skate'){
+      const l1=mk(legG,pt,0,0.4,-0.26,g);l1.rotation.x=0.3;
+      const l2=mk(legG,pt,0,0.4,0.26,g);l2.rotation.x=-0.3;
+      mk(torsoG,sh,0,1.0,0,g);mk(headG,sk,0,1.45,0,g);
+      mk(armG,sh,0,1.1,-0.45,g).rotation.x=Math.PI/2.4;
+      mk(armG,sh,0,1.1,0.45,g).rotation.x=-Math.PI/2.4;
+    }else if(pose==='seat'){
+      mk(legG,pt,-0.12,0.4,0,g);mk(legG,pt,0.12,0.4,0,g);
+      mk(torsoG,sh,0,1.1,0,g);mk(headG,sk,0,1.55,0,g);
+      mk(armG,sh,-0.45,1.3,0,g).rotation.z=Math.PI/2.3;
+      mk(armG,sh,0.45,1.3,0,g).rotation.z=-Math.PI/2.3;
+    }else{
+      mk(legG,pt,0.1,0.35,-0.05,g).rotation.x=0.15;
+      const raised=mk(legG,pt,-0.12,0.55,0.3,g);raised.rotation.x=Math.PI/2.4;
+      mk(torsoG,sh,0,1.0,-0.05,g).rotation.x=0.25;mk(headG,sk,0,1.5,0.05,g);
+      mk(armG,sh,-0.2,1.0,0.25,g).rotation.x=Math.PI/2.2;
+      mk(armG,sh,0.2,1.0,0.25,g).rotation.x=Math.PI/2.2;
+    }
+    return g;
+  }
+  function makeBomber(kind){
+    const outer=new THREE.Group(),inner=new THREE.Group();outer.add(inner);
+    const wheels=[];
+    if(kind==='skate'){
+      mk(bar(0.24,0.03,0.85),pick(boardMs),0,0.1,0,inner);
+      for(const sx of [-0.09,0.09])for(const sz of [-0.3,0.3])mk(swG,darkM,sx,0.07,sz,inner);
+      buildPerson(inner,0,0.12,0,'skate');
+    }else{
+      const fm=pick(frameMs);
+      for(const wz of [-0.55,0.55]){const w=mk(wheelG,darkM,0,0.34,wz,inner);mk(spokeG,darkM,0,0,0,w);wheels.push(w);}
+      mk(bar(0.03,0.62,0.03),fm,0,0.66,-0.25,inner).rotation.x=-0.2;
+      mk(bar(0.03,0.75,0.03),fm,0,0.7,0.1,inner).rotation.x=1.1;
+      mk(bar(0.03,0.72,0.03),fm,0,0.7,0.55,inner).rotation.x=-0.28;
+      mk(bar(0.5,0.03,0.03),darkM,0,1.03,0.52,inner);
+      mk(bar(0.12,0.05,0.28),darkM,0,0.97,-0.27,inner);
+      if(kind==='seat')buildPerson(inner,0,1.0,-0.27,'seat');
+      else buildPerson(inner,0,0.97,-0.27,'bars');
+    }
+    scene.add(outer);
+    return {outer,inner,wheels};
+  }
+  const kinds=['skate','seat','bars','skate','seat','skate','bars','seat'];
+  const N=16;
+  for(let i=0;i<N;i++){
+    const b=makeBomber(kinds[i%kinds.length]);
+    b.x0=(i%2)?R(100.8,103.6):R(86.4,89.6);
+    b.z=232-i*(470/N)-R(0,10);
+    b.speed=R(9,14);b.ph=R(0,6.28);
+    bombers.push(b);
+  }
+}
+function updateBombers(dt,t){
+  bombers.forEach(b=>{
+    b.z-=b.speed*dt;
+    if(b.z<-232){b.z=232+R(0,40);b.speed=R(9,14);b.x0=(rnd()<0.5)?R(100.8,103.6):R(86.4,89.6);}
+    const x=b.x0+Math.sin(t*0.8+b.ph)*0.9,dxdt=0.72*Math.cos(t*0.8+b.ph);
+    const h0=hAt(x,b.z+3),h1=hAt(x,b.z-3);
+    b.outer.position.set(x,(h0+h1)/2,b.z);
+    b.outer.rotation.y=Math.PI-Math.atan(dxdt/b.speed);
+    b.inner.rotation.x=-Math.atan((h1-h0)/6);
+    for(const w of b.wheels)w.rotation.x+=b.speed*dt/0.34;
+  });
+}
+
 /* ---------- zone labels ---------- */
 const zoneList=[
   ['Tennis Courts',[-78,-18,-197,-122]],['Multi-Use & Basketball Courts',[-18,17,-192,-148]],
@@ -763,6 +845,7 @@ function animate(){
     p.y+=(ty-p.y)*Math.min(1,dt*12);
   }
   updateTrains(dt);
+  updateBombers(dt,clock.elapsedTime);
   sky.position.copy(p);
   sun.position.set(p.x+sunDir.x*300,p.y+sunDir.y*300,p.z+sunDir.z*300);
   sun.target.position.set(p.x,p.y-1.5,p.z);
