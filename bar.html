@@ -233,16 +233,24 @@ const orangeMat=new THREE.MeshStandardMaterial({color:0xff4800,roughness:0.22,me
 mesh(new THREE.ConeGeometry(0.65,1.25,24,1,true),orangeMat,fX,1.0,fZ);
 mesh(new THREE.CylinderGeometry(0.14,0.14,2.2,20),orangeMat,fX,2.2,fZ);
 mesh(new THREE.CylinderGeometry(0.65,0.68,0.4,24),new THREE.MeshStandardMaterial({color:0x1a1a1a,roughness:0.8}),fX,0.2,fZ);
-mesh(new THREE.CylinderGeometry(0.6,0.6,0.65,24,1,true,0,Math.PI),
-  new THREE.MeshBasicMaterial({color:0x110804,side:THREE.BackSide}),fX,0.85,fZ).rotation.y=-Math.PI/4;
+
+const fireRotAngle=-Math.PI/4 - (100 * Math.PI / 180);
+const fireOpening=mesh(new THREE.CylinderGeometry(0.6,0.6,0.65,24,1,true,0,Math.PI),
+  new THREE.MeshBasicMaterial({color:0x110804,side:THREE.BackSide}),fX,0.85,fZ);
+fireOpening.rotation.y=fireRotAngle;
+
+const fireDirX=-Math.sin(fireRotAngle+Math.PI/2);
+const fireDirZ=-Math.cos(fireRotAngle+Math.PI/2);
 
 const fireLight=new THREE.PointLight(0xff6a00,12,8,2);
-fireLight.position.set(fX-0.2,0.8,fZ+0.2);
+fireLight.position.set(fX+fireDirX*0.35,0.8,fZ+fireDirZ*0.35);
 scene.add(fireLight);
 
 const flames=[];
 for(let i=0;i<5;i++){
-  const flm=mesh(new THREE.ConeGeometry(0.1,0.45,8),new THREE.MeshBasicMaterial({color:i%2?0xffaa11:0xff3300}),fX-0.1+i*0.06,0.65,fZ-0.1+i*0.05);
+  const offset=(i-2)*0.07;
+  const flm=mesh(new THREE.ConeGeometry(0.1,0.45,8),new THREE.MeshBasicMaterial({color:i%2?0xffaa11:0xff3300}),
+    fX+fireDirX*0.15-fireDirZ*offset,0.65,fZ+fireDirZ*0.15+fireDirX*offset);
   flames.push(flm);
 }
 addBox(fX-0.7,fX+0.7,fZ-0.7,fZ+0.7);
