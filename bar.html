@@ -626,6 +626,45 @@ for(let vi=0;vi<5;vi++){
   vine.rotation.z=Math.PI+0.1*(vi%2===0?1:-1);
 }
 
+const benchX=W/2-0.3;
+function benchSlab(z0,z1){
+  const len=z1-z0,cz=(z0+z1)/2;
+  mesh(new THREE.BoxGeometry(0.58,0.14,len),barTopMat,benchX,0.47,cz);
+  mesh(new THREE.BoxGeometry(0.1,0.55,len),darkWood,W/2-0.06,0.8,cz);
+  mesh(new THREE.BoxGeometry(0.5,0.4,0.16),darkWood,benchX,0.2,z0+0.15);
+  mesh(new THREE.BoxGeometry(0.5,0.4,0.16),darkWood,benchX,0.2,z1-0.15);
+  mesh(new THREE.BoxGeometry(0.5,0.4,0.16),darkWood,benchX,0.2,cz);
+  addBox(W/2-0.6,W/2,z0,z1);
+}
+benchSlab(-4.5,-0.8);
+benchSlab(0.8,4.5);
+
+const jukeZ=0;
+mesh(new THREE.BoxGeometry(0.5,0.95,1.2),darkWood,benchX,0.475,jukeZ);
+mesh(new THREE.BoxGeometry(0.58,0.06,1.28),barTopMat,benchX,0.98,jukeZ);
+addBox(W/2-0.6,W/2,jukeZ-0.64,jukeZ+0.64);
+const jukeBodyMat=new THREE.MeshStandardMaterial({color:0x5a1a0e,roughness:0.35,metalness:0.2});
+const chromeMat=new THREE.MeshStandardMaterial({color:0xcfcfd4,roughness:0.15,metalness:0.95});
+const jkY=1.01;
+mesh(new THREE.BoxGeometry(0.34,0.5,0.46),jukeBodyMat,benchX,jkY+0.25,jukeZ);
+const jkArch=mesh(new THREE.CylinderGeometry(0.23,0.23,0.34,20),jukeBodyMat,benchX,jkY+0.5,jukeZ);
+jkArch.rotation.z=Math.PI/2;
+jkArch.rotation.y=Math.PI/2;
+const jkC=document.createElement('canvas');jkC.width=256;jkC.height=256;const jkG=jkC.getContext('2d');
+jkG.fillStyle='#1a0a14';jkG.fillRect(0,0,256,256);
+const jkCols=['#ff2d6f','#ff9a1f','#ffe14a','#3ddc84','#3aa0ff','#a36bff'];
+jkCols.forEach((c,i)=>{jkG.strokeStyle=c;jkG.lineWidth=14;jkG.beginPath();jkG.arc(128,150,110-i*16,Math.PI,2*Math.PI);jkG.stroke();});
+jkG.fillStyle='#ffd9aa';jkG.font='bold 22px sans-serif';jkG.textAlign='center';jkG.fillText('LAST CALL',128,200);
+jkG.fillStyle='#000';jkG.fillRect(88,214,80,10);
+const jkTex=new THREE.CanvasTexture(jkC);jkTex.colorSpace=THREE.SRGBColorSpace;
+const jkFace=mesh(new THREE.PlaneGeometry(0.4,0.42),new THREE.MeshBasicMaterial({map:jkTex,toneMapped:false}),benchX-0.232,jkY+0.3,jukeZ);
+jkFace.rotation.y=-Math.PI/2;
+mesh(new THREE.BoxGeometry(0.03,0.52,0.06),chromeMat,benchX-0.235,jkY+0.26,jukeZ-0.22);
+mesh(new THREE.BoxGeometry(0.03,0.52,0.06),chromeMat,benchX-0.235,jkY+0.26,jukeZ+0.22);
+const jkLight=new THREE.PointLight(0xff4a8a,2.5,3.2,2);
+jkLight.position.set(benchX-0.5,jkY+0.5,jukeZ);
+scene.add(jkLight);
+
 const fX=W/2-0.9,fZ=-L/2+1.4;
 const fpGroup=new THREE.Group();
 fpGroup.position.set(fX,0,fZ);
