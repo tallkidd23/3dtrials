@@ -229,30 +229,54 @@ for(let i=0;i<7;i++){
 }
 
 const fX=W/2-0.9,fZ=-L/2+1.4;
+const fpGroup=new THREE.Group();
+fpGroup.position.set(fX,0,fZ);
+scene.add(fpGroup);
+
 const orangeMat=new THREE.MeshStandardMaterial({color:0xff4800,roughness:0.22,metalness:0.4});
-mesh(new THREE.ConeGeometry(0.65,1.25,24,1,true),orangeMat,fX,1.0,fZ);
-mesh(new THREE.CylinderGeometry(0.14,0.14,2.2,20),orangeMat,fX,2.2,fZ);
-mesh(new THREE.CylinderGeometry(0.65,0.68,0.4,24),new THREE.MeshStandardMaterial({color:0x1a1a1a,roughness:0.8}),fX,0.2,fZ);
+const darkBaseMat=new THREE.MeshStandardMaterial({color:0x1a1a1a,roughness:0.8});
 
-const fireRotAngle=-Math.PI/4 - (100 * Math.PI / 180);
-const fireOpening=mesh(new THREE.CylinderGeometry(0.6,0.6,0.65,24,1,true,0,Math.PI),
-  new THREE.MeshBasicMaterial({color:0x110804,side:THREE.BackSide}),fX,0.85,fZ);
-fireOpening.rotation.y=fireRotAngle;
+const fBase=new THREE.Mesh(new THREE.CylinderGeometry(0.65,0.68,0.4,24),darkBaseMat);
+fBase.position.y=0.2;
+fpGroup.add(fBase);
 
-const fireDirX=-Math.sin(fireRotAngle+Math.PI/2);
-const fireDirZ=-Math.cos(fireRotAngle+Math.PI/2);
+const fPipe=new THREE.Mesh(new THREE.CylinderGeometry(0.14,0.14,2.2,20),orangeMat);
+fPipe.position.y=2.2;
+fpGroup.add(fPipe);
+
+const hoodCutAngle=Math.PI*0.7;
+const fHood=new THREE.Mesh(
+  new THREE.ConeGeometry(0.65,1.25,32,1,true,hoodCutAngle*0.5,Math.PI*2-hoodCutAngle),
+  orangeMat
+);
+fHood.position.y=1.0;
+fpGroup.add(fHood);
+
+const fInterior=new THREE.Mesh(
+  new THREE.CylinderGeometry(0.6,0.6,0.65,24,1,true),
+  new THREE.MeshBasicMaterial({color:0x080402,side:THREE.BackSide})
+);
+fInterior.position.y=0.85;
+fpGroup.add(fInterior);
 
 const fireLight=new THREE.PointLight(0xff6a00,12,8,2);
-fireLight.position.set(fX+fireDirX*0.35,0.8,fZ+fireDirZ*0.35);
-scene.add(fireLight);
+fireLight.position.set(0,0.85,0.3);
+fpGroup.add(fireLight);
 
 const flames=[];
 for(let i=0;i<5;i++){
-  const offset=(i-2)*0.07;
-  const flm=mesh(new THREE.ConeGeometry(0.1,0.45,8),new THREE.MeshBasicMaterial({color:i%2?0xffaa11:0xff3300}),
-    fX+fireDirX*0.15-fireDirZ*offset,0.65,fZ+fireDirZ*0.15+fireDirX*offset);
+  const flm=new THREE.Mesh(
+    new THREE.ConeGeometry(0.1,0.45,8),
+    new THREE.MeshBasicMaterial({color:i%2?0xffaa11:0xff3300})
+  );
+  flm.position.set((i-2)*0.08,0.65,0.05);
+  fpGroup.add(flm);
   flames.push(flm);
 }
+
+const angleToCamera=Math.atan2(-fX, 5.2-fZ);
+fpGroup.rotation.y=angleToCamera;
+
 addBox(fX-0.7,fX+0.7,fZ-0.7,fZ+0.7);
 
 function makeArt(txt,bg='#3a1f14',fg='#ffd9aa'){
