@@ -1,5 +1,96 @@
 import * as THREE from 'three';
 
+/* ---------- Dolores Park dressing for the lawn at the east end of 18th Street ---------- */
+function dressPark(scene,orig){
+  const add=o=>orig.call(scene,o);
+  let seed=4242;
+  const rnd=()=>{seed|=0;seed=seed+0x6D2B79F5|0;let t=Math.imul(seed^seed>>>15,1|seed);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};
+  const R=(a,b)=>a+(b-a)*rnd();
+  const pick=a=>a[Math.floor(rnd()*a.length)];
+  const GY=2.0,X0=-82,X1=-12,ZC=-212,ZH=130;
+  const dummy=new THREE.Object3D();
+  function inst(geo,mat,n){const m=new THREE.InstancedMesh(geo,mat,n);m.frustumCulled=false;add(m);return m;}
+
+  const c=document.createElement('canvas');c.width=c.height=512;
+  const g=c.getContext('2d');
+  g.fillStyle='#5f8f38';g.fillRect(0,0,512,512);
+  const greens=['#6aa040','#4f7d2f','#78a84a','#8bb25a','#a3a65a','#5a8a34','#3f6f2a'];
+  for(let i=0;i<5000;i++){
+    g.fillStyle=pick(greens);g.globalAlpha=R(0.15,0.5);
+    const s=R(2,14);g.beginPath();g.ellipse(R(0,512),R(0,512),s,s*R(0.4,1),R(0,3),0,6.3);g.fill();
+  }
+  g.globalAlpha=1;
+  const grass=new THREE.CanvasTexture(c);grass.wrapS=grass.wrapT=THREE.RepeatWrapping;
+  grass.repeat.set((X1-X0)/14,(2*ZH)/14);grass.colorSpace=THREE.SRGBColorSpace;
+  const lawn=new THREE.Mesh(new THREE.PlaneGeometry(X1-X0,2*ZH),new THREE.MeshLambertMaterial({map:grass}));
+  lawn.rotation.x=-Math.PI/2;lawn.position.set((X0+X1)/2,GY+0.04,ZC);add(lawn);
+
+  const pathMat=new THREE.MeshLambertMaterial({color:0xcbb994});
+  const paths=[[-47,ZC,72,0],[-47,ZC,90,0.55],[-47,ZC,90,-0.55],[-30,ZC-70,60,1.45],[-30,ZC+70,60,1.45]];
+  paths.forEach(p=>{
+    const geo=new THREE.PlaneGeometry(p[2],3);geo.rotateX(-Math.PI/2);
+    const m=new THREE.Mesh(geo,pathMat);m.position.set(p[0],GY+0.06,p[1]);m.rotation.y=p[3];add(m);
+  });
+  const plaza=new THREE.Mesh(new THREE.CircleGeometry(7,32),new THREE.MeshLambertMaterial({color:0xd8c9a4}));
+  plaza.rotation.x=-Math.PI/2;plaza.position.set(-47,GY+0.07,ZC);add(plaza);
+
+  /* palm row along the Dolores Street edge */
+  const palmSpots=[];
+  for(let z=ZC-ZH+8;z<ZC+ZH-4;z+=13){if(Math.abs(z-ZC)<11)continue;palmSpots.push([-87+R(-0.6,0.6),z+R(-1,1),R(11,15)]);}
+  const trunk=inst(new THREE.CylinderGeometry(0.28,0.46,1,8),new THREE.MeshLambertMaterial({color:0x7a6248}),palmSpots.length);
+  const frondGeo=new THREE.ConeGeometry(0.5,6,4);frondGeo.translate(0,3,0);frondGeo.scale(1,1,0.25);
+  const FR=12;
+  const fronds=inst(frondGeo,new THREE.MeshLambertMaterial({color:0x3f7f2a}),palmSpots.length*FR);
+  palmSpots.forEach((p,i)=>{
+    dummy.rotation.set(0,0,0);dummy.position.set(p[0],GY+p[2]/2,p[1]);dummy.scale.set(1,p[2],1);dummy.updateMatrix();trunk.setMatrixAt(i,dummy.matrix);
+    for(let k=0;k<FR;k++){
+      dummy.rotation.order='YZX';dummy.rotation.set(0,k*Math.PI*2/FR+R(-0.2,0.2),R(0.9,1.35));
+      dummy.position.set(p[0],GY+p[2],p[1]);dummy.scale.set(1,R(0.85,1.15),1);dummy.updateMatrix();fronds.setMatrixAt(i*FR+k,dummy.matrix);
+    }
+  });
+  dummy.rotation.order='XYZ';
+
+  /* shade trees */
+  const tspots=[];
+  for(let i=0;i<46;i++){
+    const x=R(X0+4,X1-3),z=R(ZC-ZH+4,ZC+ZH-4);
+    if(Math.abs(z-ZC)<14&&x<-30)continue;
+    if(Math.abs((z-ZC)-(x+47)*1.0)<4&&Math.abs(x+47)<40)continue;
+    tspots.push([x,z,R(3.5,6)]);
+  }
+  const tt=inst(new THREE.CylinderGeometry(0.3,0.45,1,7),new THREE.MeshLambertMaterial({color:0x5b4631}),tspots.length);
+  const tc=inst(new THREE.IcosahedronGeometry(1,1),new THREE.MeshLambertMaterial({color:0xffffff,flatShading:true}),tspots.length);
+  const col=new THREE.Color();
+  tspots.forEach((p,i)=>{
+    dummy.rotation.set(0,0,0);dummy.position.set(p[0],GY+2.2,p[1]);dummy.scale.set(1,4.4,1);dummy.updateMatrix();tt.setMatrixAt(i,dummy.matrix);
+    dummy.position.set(p[0],GY+4.4+p[2]*0.6,p[1]);dummy.scale.set(p[2],p[2]*R(0.8,1.1),p[2]);dummy.updateMatrix();tc.setMatrixAt(i,dummy.matrix);
+    tc.setColorAt(i,col.set(pick(['#3d6b34','#4a7a38','#2f5a2c','#557f3a','#386a4a'])));
+  });
+
+  /* picnic blankets and people */
+  const NB=55;
+  const bl=inst(new THREE.BoxGeometry(2,0.03,1.5),new THREE.MeshLambertMaterial({color:0xffffff}),NB);
+  const spots=[];
+  for(let i=0;i<NB;i++){
+    const x=R(X0+6,X1-4),z=R(ZC-ZH+8,ZC+ZH-8);
+    spots.push([x,z]);
+    dummy.rotation.set(0,R(0,3.14),0);dummy.position.set(x,GY+0.08,z);dummy.scale.set(R(0.8,1.3),1,R(0.8,1.3));dummy.updateMatrix();bl.setMatrixAt(i,dummy.matrix);
+    bl.setColorAt(i,col.set(pick(['#d94a4a','#3d7ad9','#f2c14e','#f4f4f4','#b05fd1','#f28a3d','#42b8c4','#e87aa0'])));
+  }
+  const people=[];
+  spots.forEach(s=>{const n=Math.floor(R(2,5));for(let k=0;k<n;k++)people.push([s[0]+R(-1.4,1.4),s[1]+R(-1,1)]);});
+  const shirts=['#d94a4a','#3d7ad9','#f2c14e','#58b368','#b05fd1','#f28a3d','#f4f4f4','#2f3b52','#e87aa0','#42b8c4'];
+  const skins=['#f1c9a5','#d9a273','#a8734a','#7a4e32','#f6d8bf','#5c3a26'];
+  const body=inst(new THREE.CapsuleGeometry(0.2,0.5,3,8),new THREE.MeshLambertMaterial({color:0xffffff}),people.length);
+  const head=inst(new THREE.SphereGeometry(0.12,8,6),new THREE.MeshLambertMaterial({color:0xffffff}),people.length);
+  people.forEach((p,i)=>{
+    dummy.rotation.set(0,R(0,6.28),0);dummy.scale.set(1,1,1);
+    dummy.position.set(p[0],GY+0.55,p[1]);dummy.updateMatrix();body.setMatrixAt(i,dummy.matrix);
+    dummy.position.set(p[0],GY+1.05,p[1]);dummy.updateMatrix();head.setMatrixAt(i,dummy.matrix);
+    body.setColorAt(i,col.set(pick(shirts)));head.setColorAt(i,col.set(pick(skins)));
+  });
+}
+
 /* ---------- cartoon first-person hand (replaces the simple fist on the street page) ---------- */
 function buildCartoonHand(g,orig){
   const add=c=>orig.call(g,c);
@@ -49,11 +140,13 @@ function buildCartoonHand(g,orig){
   g.add=function(){return this;};
 }
 
-/* ---------- wall art: fill the bar's three picture frames from art/*.jpg|png ---------- */
+/* ---------- scene hooks: wall art in the bar, cartoon hand and park dressing on the street ---------- */
 (function(){
   const orig=THREE.Object3D.prototype.add;
   const ART={'0.8x1':'victoria','0.7x0.9':'beer','1.2x0.8':'map'};
   const exts=['jpg','JPG','jpeg','JPEG','png','PNG','webp','WEBP'];
+  const lawnRef=new THREE.Color(0x6e9a3e);
+  let parkDone=false;
   function fillFrame(mesh,name,w,h){
     const loader=new THREE.TextureLoader();
     let i=0;
@@ -83,6 +176,10 @@ function buildCartoonHand(g,orig){
       try{
         if(this.isCamera&&o&&o.isGroup&&o.children.length===0&&!o.userData.cartoon){
           o.userData.cartoon=true;buildCartoonHand(o,orig);
+        }
+        if(this.isScene&&!parkDone&&o&&o.isMesh&&o.material&&o.material.color&&o.geometry&&o.geometry.type==='BufferGeometry'){
+          const c=o.material.color;
+          if(Math.abs(c.r-lawnRef.r)<0.003&&Math.abs(c.g-lawnRef.g)<0.003&&Math.abs(c.b-lawnRef.b)<0.003){parkDone=true;dressPark(this,orig);}
         }
         if(o&&o.isMesh&&o.geometry&&o.geometry.type==='PlaneGeometry'&&Math.abs(o.position.x-3.35)<0.01&&Math.abs(o.position.y-2.0)<0.01&&!o.userData.artDone){
           const p=o.geometry.parameters,k=p.width+'x'+p.height;
