@@ -4,7 +4,7 @@ import * as THREE from 'three';
 (function(){
   const orig=THREE.Object3D.prototype.add;
   const ART={'0.8x1':'victoria','0.7x0.9':'beer','1.2x0.8':'map'};
-  const exts=['jpg','jpeg','png','webp'];
+  const exts=['jpg','JPG','jpeg','JPEG','png','PNG','webp','WEBP'];
   function fillFrame(mesh,name,w,h){
     const loader=new THREE.TextureLoader();
     let i=0;
