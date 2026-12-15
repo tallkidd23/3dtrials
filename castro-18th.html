@@ -214,7 +214,7 @@ const facadeTex=(()=>{
   t.wrapS=t.wrapT=THREE.RepeatWrapping;return t;
 })();
 const pastel=['#e8c9a0','#c9d9e8','#e8d58c','#d9a8a0','#a8c9b0','#c4b0d8','#f0e0d0','#9fb7c9','#e1b7a2','#cfd8b0','#e6b8c8'];
-let barBox=null;
+let barBox=null,DOORX=BARX,DOORZ=-1e9;
 {
   const wp=[],wn=[],wu=[],wc=[],wi=[],rp=[],rn=[],rc=[],ri=[];
   const col=new THREE.Color();
@@ -282,6 +282,7 @@ if(barBox){
   sign.position.set(bx,fy+4.4,fz);sign.rotation.y=0;scene.add(sign);
   const door=new THREE.Mesh(new THREE.BoxGeometry(1.3,2.4,0.2),new THREE.MeshLambertMaterial({color:0x1a0f12}));
   door.position.set(bx-bw*0.18,fy+1.2,fz);scene.add(door);
+  DOORX=bx-bw*0.18;DOORZ=fz;
   const glow=new THREE.MeshBasicMaterial({color:0xffb86b,toneMapped:false});
   for(const dx of [0.2,0.36]){
     const w=new THREE.Mesh(new THREE.PlaneGeometry(1.5,1.3),glow);
@@ -454,6 +455,7 @@ function buildSutro(px,py,pz){
 /* ---------- zones ---------- */
 function zoneAt(x,z){
   if(x>-100)return 'Church Street (to Dolores Park)';
+  if(Math.hypot(x-DOORX,z-DOORZ)<5)return 'Last Call Bar: step into the door';
   if(Math.hypot(x-BARX,z-ZC)<22)return 'Last Call Bar, 3988 18th St';
   for(let i=0;i<CROSS.length;i++){if(Math.abs(x-CROSS[i].x)<CROSS[i].hw+SW)return i===0?'Sanchez Street':'Noe Street';}
   return '18th Street';
@@ -469,14 +471,17 @@ function stripOK(x,z){
 /* ---------- controls ---------- */
 let yaw=Math.PI/2,pitch=0,lookK=1;
 camera.position.set(X0-4,stripH(X0-4)+1.65,ZC+HW+1.5);
+let spawnBar=false;
+try{spawnBar=sessionStorage.getItem('castroSpawn')==='bar';sessionStorage.removeItem('castroSpawn');}catch(e){}
+if(spawnBar){yaw=Math.PI;camera.position.set(DOORX,stripH(DOORX)+1.65,-219.6);}
 camera.rotation.set(0,yaw,0,'YXZ');
 scene.add(camera);
 const controls=new PointerLockControls(camera,document.body);
 const msg=document.getElementById('msg'),ui=document.getElementById('ui');
 let touchActive=false,leaving=false;
 msg.innerHTML=isTouch
-  ?'<b>18th Street \u00b7 Church to Last Call Bar</b><br><br>Tap to enter<br>Left thumb: move \u00b7 Right side: look<br>RUN \u00b7 TIME \u00b7 BINOS \u00b7 BAR (jump to Last Call)<br>Walk back east to return to Dolores Park'
-  :'<b>18th Street \u00b7 Church to Last Call Bar</b><br><br>Click to enter<br>WASD move \u00b7 Mouse look \u00b7 Shift run<br>T time of day \u00b7 B binoculars \u00b7 L jump to Last Call<br>Walk back east to return to Dolores Park';
+  ?'<b>18th Street \u00b7 Church to Last Call Bar</b><br><br>Tap to enter<br>Left thumb: move \u00b7 Right side: look<br>RUN \u00b7 TIME \u00b7 BINOS \u00b7 BAR (jump to Last Call)<br>Step into the Last Call door to go inside<br>Walk back east to return to Dolores Park'
+  :'<b>18th Street \u00b7 Church to Last Call Bar</b><br><br>Click to enter<br>WASD move \u00b7 Mouse look \u00b7 Shift run<br>T time of day \u00b7 B binoculars \u00b7 L jump to Last Call<br>Step into the Last Call door to go inside<br>Walk back east to return to Dolores Park';
 function startTouch(){
   touchActive=true;msg.style.display='none';ui.style.display='block';
   const el=document.documentElement;
@@ -579,6 +584,12 @@ function animate(){
     }
     if(blocked(p.x,p.z)){
       if(!blocked(p.x,oz))p.z=oz;else if(!blocked(ox,p.z))p.x=ox;else{p.x=ox;p.z=oz;}
+    }
+    if(!leaving&&Math.abs(p.x-DOORX)<1.0&&p.z<DOORZ+1.2){
+      leaving=true;
+      try{sessionStorage.setItem('castroSpawn','bar');}catch(e){}
+      if(document.exitPointerLock)document.exitPointerLock();
+      location.href='bar.html';
     }
     const ty=stripH(p.x)+0.3+1.65;
     p.y+=(ty-p.y)*Math.min(1,dt*12);
