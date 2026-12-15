@@ -14,6 +14,9 @@
   #bFlash{right:20px;bottom:calc(30px + env(safe-area-inset-bottom))}
   #bRun{right:20px;bottom:calc(110px + env(safe-area-inset-bottom))}
   #bJuke{right:100px;bottom:calc(30px + env(safe-area-inset-bottom))}
+  #bBeer{right:180px;bottom:calc(30px + env(safe-area-inset-bottom))}
+  #bUse{right:100px;bottom:calc(110px + env(safe-area-inset-bottom))}
+  #score{position:fixed;left:14px;top:calc(12px + env(safe-area-inset-top));color:#ffb870;font-size:14px;text-shadow:0 1px 4px #000;z-index:6;display:none;line-height:1.4}
   #hint{position:fixed;left:50%;bottom:calc(18px + env(safe-area-inset-bottom));transform:translateX(-50%);color:#ffb870;font-size:14px;text-shadow:0 1px 4px #000;z-index:6;display:none;text-align:center;pointer-events:none;padding:0 12px}
   #bMenu{right:16px;top:calc(16px + env(safe-area-inset-top));width:44px;height:44px}
   #jBase,#jKnob{position:absolute;border-radius:50%;display:none;pointer-events:none}
@@ -39,12 +42,15 @@ window.onerror=function(msg,src,line,col,err){
 <body>
 <div id="msg"></div>
 <div id="hint"></div>
+<div id="score"></div>
 <div id="ui">
   <div id="jBase"></div><div id="jKnob"></div>
   <div class="btn" id="bMenu">II</div>
   <div class="btn" id="bRun">RUN</div>
   <div class="btn" id="bFlash">LIGHT</div>
   <div class="btn" id="bJuke">JUKE</div>
+  <div class="btn" id="bUse">USE</div>
+  <div class="btn" id="bBeer">BEER</div>
 </div>
 <script type="module">
 import * as THREE from 'three';
@@ -591,9 +597,9 @@ mesh(new THREE.BoxGeometry(0.38,0.035,2.4),shelfWood,plantWallX,0.85,4.8);
 mesh(new THREE.BoxGeometry(0.38,0.035,2.2),shelfWood,plantWallX,1.65,4.9);
 
 const plantFloor1=makePottedPlant('terra','monstera',1.25);
-plantFloor1.position.set(plantWallX+0.12,0,3.9);
+plantFloor1.position.set(plantWallX+0.12,0,-5.6);
 scene.add(plantFloor1);
-addBox(plantWallX-0.3,plantWallX+0.4,3.5,4.3);
+addBox(plantWallX-0.3,plantWallX+0.4,-6.0,-5.2);
 
 const plantFloor2=makePottedPlant('brass','palm',1.35);
 plantFloor2.position.set(plantWallX+0.15,0,5.6);
@@ -853,8 +859,8 @@ const controls=new PointerLockControls(camera,document.body);
 const msg=document.getElementById('msg'),ui=document.getElementById('ui');
 let touchActive=false;
 msg.innerHTML=isTouch
-  ?'<b>Last Call Bar · Castro SF</b><br><br>Tap to enter<br>Left thumb: move · Right side: look<br>LIGHT: flashlight · RUN: sprint · JUKE: jukebox<br>Walk out the front door to return to the street<br>Best in landscape'
-  :'<b>Last Call Bar · Castro SF</b><br><br>Click to enter<br>WASD move · Mouse look · F flashlight · E jukebox · Shift run<br>Walk out the front door to return to the street';
+  ?'<b>Last Call Bar · Castro SF</b><br><br>Tap to enter<br>Left thumb: move · Right side: look<br>LIGHT: flashlight · RUN: sprint · JUKE: jukebox<br>USE: glass, tap, serve · BEER: switch beer<br>Go behind the bar: take a glass, pour, serve customers<br>Walk out the front door to return to the street<br>Best in landscape'
+  :'<b>Last Call Bar · Castro SF</b><br><br>Click to enter<br>WASD move · Mouse look · F flashlight · Shift run<br>E use (glass, tap, serve, jukebox) · Q switch beer<br>Go behind the bar: take a glass, pour, serve customers<br>Walk out the front door to return to the street';
 
 function startTouch(){
   touchActive=true;msg.style.display='none';ui.style.display='block';
@@ -919,8 +925,217 @@ function toggleMusic(){
   if(musicOn){audio.pause();musicOn=false;flashHint('Jukebox off');return;}
   audio.play().then(()=>{musicOn=true;flashHint('\u266a '+MUSIC.title+' \u00b7 provided by mobygratis');}).catch(()=>{musicBad=true;flashHint('No track yet: add '+MUSIC.file+' to the repo');});
 }
-addEventListener('keydown',e=>{if(e.code==='KeyE')toggleMusic();});
 document.getElementById('bJuke').addEventListener('touchstart',e=>{e.preventDefault();toggleMusic();},{passive:false});
+
+/* ---------- bartending: glass rack, beer tap, customers ---------- */
+const BEERS=[{name:'Lager',color:0xe8a317},{name:'Amber',color:0xb0500c},{name:'Stout',color:0x1c0b05}];
+const hex6=n=>'#'+n.toString(16).padStart(6,'0');
+const GS=1.5;
+function makeGameGlass(sc){
+  const g=new THREE.Group();
+  const shell=new THREE.Mesh(pintGlassGeo,clearGlassMat);shell.position.y=0.065;g.add(shell);
+  const base=new THREE.Mesh(pintBaseGeo,clearGlassMat);base.position.y=0.006;g.add(base);
+  const lg=new THREE.CylinderGeometry(0.039,0.029,1,14);lg.translate(0,0.5,0);
+  const liq=new THREE.Mesh(lg,new THREE.MeshStandardMaterial({color:0xe8a317,transparent:true,opacity:0.9,roughness:0.2}));
+  liq.position.y=0.012;liq.visible=false;g.add(liq);
+  const foam=new THREE.Mesh(foamGeo,foamMat);foam.visible=false;g.add(foam);
+  g.scale.setScalar(sc);g.userData={liq,foam};
+  return g;
+}
+function setGlass(g,fill,color){
+  const u=g.userData,h=0.1*Math.min(1,Math.max(0,fill));
+  u.liq.visible=fill>0.02;u.liq.scale.y=Math.max(0.001,h);
+  if(color!==undefined)u.liq.material.color.setHex(color);
+  u.foam.visible=fill>0.25;u.foam.position.y=0.012+h+0.006;u.foam.scale.y=fill>=0.9?1.7:0.8;
+}
+const rackPos=new THREE.Vector3(-1.7,counterY,1.45);
+for(let i=0;i<3;i++){const rg=makeGameGlass(GS);rg.position.set(rackPos.x,counterY+0.002,rackPos.z+(i-1)*0.17);scene.add(rg);}
+mesh(new THREE.BoxGeometry(0.3,0.012,0.62),new THREE.MeshStandardMaterial({color:0x111111,roughness:0.6}),rackPos.x,counterY+0.006,rackPos.z);
+
+const tapPos=new THREE.Vector3(-1.7,counterY,0.2);
+const tapG=new THREE.Group();tapG.position.copy(tapPos);scene.add(tapG);
+const addT=(geo,mat,x,y,z)=>{const m=new THREE.Mesh(geo,mat);m.position.set(x,y,z);tapG.add(m);return m;};
+addT(new THREE.BoxGeometry(0.26,0.012,0.26),new THREE.MeshStandardMaterial({color:0x111111,roughness:0.6}),-0.09,0.006,0);
+addT(new THREE.CylinderGeometry(0.075,0.09,0.03,16),chromeMat,0,0.015,0);
+addT(new THREE.CylinderGeometry(0.035,0.04,0.36,12),chromeMat,0,0.2,0);
+addT(new THREE.BoxGeometry(0.05,0.05,0.26),chromeMat,0,0.4,0);
+addT(new THREE.BoxGeometry(0.12,0.035,0.035),chromeMat,-0.06,0.33,0);
+addT(new THREE.CylinderGeometry(0.014,0.009,0.055,10),chromeMat,-0.11,0.3,0);
+const tapHandles=[];
+BEERS.forEach((bd,i)=>{
+  const hm=new THREE.MeshStandardMaterial({color:bd.color,roughness:0.4,emissive:bd.color,emissiveIntensity:0.1});
+  const hg=new THREE.Group();hg.position.set(0,0.43,(i-1)*0.085);tapG.add(hg);
+  const rod=new THREE.Mesh(new THREE.CylinderGeometry(0.01,0.01,0.12,8),chromeMat);rod.position.y=0.06;hg.add(rod);
+  const cap=new THREE.Mesh(new THREE.SphereGeometry(0.03,12,10),hm);cap.position.y=0.14;hg.add(cap);
+  tapHandles.push({hg,hm});
+});
+const nozzleW=new THREE.Vector3(tapPos.x-0.11,counterY+0.275,tapPos.z);
+const glassSpot=new THREE.Vector3(tapPos.x-0.11,counterY+0.002,tapPos.z);
+const streamGeo=new THREE.CylinderGeometry(0.005,0.005,1,6);streamGeo.translate(0,0.5,0);
+const stream=new THREE.Mesh(streamGeo,new THREE.MeshBasicMaterial({color:0xe8a317}));stream.visible=false;scene.add(stream);
+
+let beerSel=0,tips=0,served=0,useDown=false,pouring=false;
+const held={on:false,fill:0,beer:0,g:makeGameGlass(GS)};
+held.g.visible=false;scene.add(held.g);
+const scoreEl=document.getElementById('score');
+function updateScore(){scoreEl.textContent='Tips $'+tips+' \u00b7 Served '+served+' \u00b7 Beer: '+BEERS[beerSel].name;}
+function updateHandles(){tapHandles.forEach((h,i)=>{h.hg.scale.setScalar(i===beerSel?1.45:1);h.hm.emissiveIntensity=i===beerSel?0.9:0.1;});}
+updateHandles();updateScore();
+
+const personSkin=[0xf1c9a5,0xd9a273,0xa8734a,0x7a4e32,0xf6d8bf],personShirt=[0xd94a4a,0x3d7ad9,0xf2c14e,0x58b368,0xb05fd1,0xf28a3d,0x42b8c4,0xe87aa0],personPants=[0x2f4e7e,0x3a3a40,0x7a6a52,0x4c5d3c];
+const rndPick=a=>a[Math.floor(Math.random()*a.length)];
+function makeCustomer(z){
+  const g=new THREE.Group();g.position.set(-0.55,0,z);g.rotation.y=-Math.PI/2;g.visible=false;scene.add(g);
+  const sk=new THREE.MeshStandardMaterial({color:0xf1c9a5,roughness:0.7}),sh=new THREE.MeshStandardMaterial({color:0x3d7ad9,roughness:0.8}),pt=new THREE.MeshStandardMaterial({color:0x2f4e7e,roughness:0.8});
+  const add=(geo,mat,x,y,zz)=>{const m=new THREE.Mesh(geo,mat);m.position.set(x,y,zz);g.add(m);return m;};
+  add(new THREE.CylinderGeometry(0.2,0.23,0.58,10),sh,0,1.18,0);
+  add(new THREE.SphereGeometry(0.12,12,10),sk,0,1.64,0.02);
+  for(const sx of [-0.11,0.11]){
+    add(new THREE.BoxGeometry(0.17,0.15,0.3),pt,sx,0.86,0.12);
+    add(new THREE.BoxGeometry(0.15,0.5,0.15),pt,sx,0.58,0.26);
+  }
+  for(const sx of [-0.27,0.27])add(new THREE.BoxGeometry(0.09,0.09,0.5),sh,sx,1.22,0.34);
+  const cv2=document.createElement('canvas');cv2.width=320;cv2.height=112;
+  const tex=new THREE.CanvasTexture(cv2);tex.colorSpace=THREE.SRGBColorSpace;
+  const bub=new THREE.Sprite(new THREE.SpriteMaterial({map:tex,transparent:true,depthWrite:false,fog:false}));
+  bub.scale.set(0.95,0.33,1);bub.position.set(0,2.1,0);bub.visible=false;g.add(bub);
+  return {z,g,sk,sh,pt,bub,tex,bg:cv2.getContext('2d'),state:'empty',beer:0,patience:0,t:0,total:1,flashT:0,hurry:false,glass:null,fillAtServe:1};
+}
+const custs=[];
+for(let i=0;i<7;i++)custs.push(makeCustomer(barZ-barL/2+0.7+i*1.2));
+function drawBubble(c,text,sub,col){
+  const g=c.bg;g.clearRect(0,0,320,112);
+  g.beginPath();if(g.roundRect)g.roundRect(4,4,312,96,16);else g.rect(4,4,312,96);
+  g.fillStyle='rgba(20,10,6,0.9)';g.fill();g.strokeStyle='#ff9e44';g.lineWidth=3;g.stroke();
+  g.fillStyle=col;g.fillRect(18,28,30,40);g.strokeStyle='#fff';g.lineWidth=3;g.strokeRect(18,28,30,40);
+  g.beginPath();g.arc(52,48,10,-1.4,1.4);g.stroke();
+  g.fillStyle='#ffd9aa';g.font='bold 26px sans-serif';g.textAlign='left';g.textBaseline='middle';g.fillText(text,72,40);
+  g.font='18px sans-serif';g.fillStyle='#ffb870';g.fillText(sub,72,72);
+  c.tex.needsUpdate=true;c.bub.visible=true;
+}
+function drawOrder(c){drawBubble(c,BEERS[c.beer].name+', please!','Pour me one',hex6(BEERS[c.beer].color));}
+function activate(c){
+  c.state='waiting';c.beer=Math.floor(Math.random()*3);c.patience=60;c.hurry=false;c.flashT=0;
+  c.sk.color.setHex(rndPick(personSkin));c.sh.color.setHex(rndPick(personShirt));c.pt.color.setHex(rndPick(personPants));
+  c.g.visible=true;drawOrder(c);
+}
+let spawnTimer=1.5;
+function updateCustomers(dt){
+  spawnTimer-=dt;
+  const active=custs.filter(c=>c.state!=='empty').length;
+  if(spawnTimer<=0&&active<3){
+    const free=custs.filter(c=>c.state==='empty');
+    if(free.length)activate(rndPick(free));
+    spawnTimer=5+Math.random()*5;
+  }
+  custs.forEach(c=>{
+    if(c.state==='waiting'){
+      c.patience-=dt;
+      if(c.flashT>0){c.flashT-=dt;if(c.flashT<=0)drawOrder(c);}
+      else if(c.patience<18&&!c.hurry){c.hurry=true;drawBubble(c,BEERS[c.beer].name+'!','Hurry, please!',hex6(BEERS[c.beer].color));}
+      if(c.patience<=0){c.state='leaving';c.t=1.8;drawBubble(c,'Too slow...','',hex6(BEERS[c.beer].color));}
+    }else if(c.state==='drinking'){
+      c.t-=dt;
+      if(c.glass)setGlass(c.glass,c.fillAtServe*Math.max(0,c.t/c.total));
+      if(c.flashT>0){c.flashT-=dt;if(c.flashT<=0)c.bub.visible=false;}
+      if(c.t<=0){c.state='leaving';c.t=1.0;if(c.glass){scene.remove(c.glass);c.glass=null;}c.bub.visible=false;}
+    }else if(c.state==='leaving'){
+      c.t-=dt;
+      if(c.t<=0){c.state='empty';c.g.visible=false;c.bub.visible=false;}
+    }
+  });
+}
+const flat=(a,x,z)=>Math.hypot(a.x-x,a.z-z);
+const rackDist=()=>flat(camera.position,rackPos.x,rackPos.z);
+const tapDist=()=>flat(camera.position,tapPos.x,tapPos.z);
+const nearTap=()=>tapDist()<1.9;
+function nearestWaiting(r){
+  let best=null,bd=r;
+  for(const c of custs){if(c.state!=='waiting')continue;const d=flat(camera.position,-0.55,c.z);if(d<bd){bd=d;best=c;}}
+  return best;
+}
+function serve(c){
+  if(held.fill<0.7){flashHint('Fill the glass first (hold E at the tap)');return;}
+  if(held.beer!==c.beer){drawBubble(c,'Not my beer!','I wanted '+BEERS[c.beer].name,hex6(BEERS[c.beer].color));c.flashT=1.8;flashHint('Wrong beer: they ordered '+BEERS[c.beer].name);return;}
+  const perfect=held.fill>=0.9,fast=c.patience>30;
+  const tip=5+(perfect?2:0)+(fast?2:0);
+  tips+=tip;served++;updateScore();
+  const pg=makeGameGlass(GS);pg.position.set(-1.1,counterY+0.002,c.z);setGlass(pg,held.fill,BEERS[held.beer].color);scene.add(pg);
+  c.glass=pg;c.fillAtServe=held.fill;c.state='drinking';c.total=c.t=12+Math.random()*6;
+  drawBubble(c,'Cheers! +$'+tip,perfect?'Perfect pour':'Thanks',hex6(BEERS[c.beer].color));c.flashT=2.2;
+  held.on=false;held.fill=0;pouring=false;
+  flashHint('Served '+BEERS[c.beer].name+' \u00b7 +$'+tip);
+}
+function useStart(){
+  useDown=true;
+  if(!held.on){
+    if(rackDist()<1.9){
+      held.on=true;held.fill=0;held.beer=beerSel;setGlass(held.g,0,BEERS[beerSel].color);held.g.position.copy(rackPos);held.g.visible=true;
+      flashHint('Got a glass: pour at the tap');
+    }else if(jukeDist()<2.2)toggleMusic();
+    else flashHint('Take a glass from the rack on the bar');
+    return;
+  }
+  const c=nearestWaiting(3.4);
+  if(c&&held.fill>=0.7){serve(c);return;}
+  if(nearTap()&&held.fill<1){pouring=true;if(held.fill<0.02)held.beer=beerSel;return;}
+  if(c){serve(c);return;}
+  if(rackDist()<1.9){held.on=false;held.fill=0;flashHint('Glass put back');return;}
+  flashHint('Pour at the tap, then serve a customer');
+}
+function useEnd(){useDown=false;pouring=false;}
+function cycleBeer(){
+  if(held.on&&held.fill>0.02){flashHint('This glass already has '+BEERS[held.beer].name);return;}
+  beerSel=(beerSel+1)%3;if(held.on)held.beer=beerSel;
+  updateHandles();updateScore();flashHint('Tap: '+BEERS[beerSel].name);
+}
+addEventListener('keydown',e=>{if(e.code==='KeyE'&&!e.repeat)useStart();if(e.code==='KeyQ')cycleBeer();});
+addEventListener('keyup',e=>{if(e.code==='KeyE')useEnd();});
+addEventListener('blur',useEnd);
+const bUseEl=document.getElementById('bUse');
+bUseEl.addEventListener('touchstart',e=>{e.preventDefault();useStart();},{passive:false});
+bUseEl.addEventListener('touchend',e=>{e.preventDefault();useEnd();},{passive:false});
+bUseEl.addEventListener('touchcancel',useEnd);
+document.getElementById('bBeer').addEventListener('touchstart',e=>{e.preventDefault();cycleBeer();},{passive:false});
+
+const _f=new THREE.Vector3(),_r=new THREE.Vector3(),_t=new THREE.Vector3(),_d=new THREE.Vector3(),_up=new THREE.Vector3(0,1,0);
+function updateGame(dt){
+  updateCustomers(dt);
+  if(pouring){
+    if(!held.on||!nearTap()||held.fill>=1)pouring=false;
+    else held.fill=Math.min(1,held.fill+dt/3.2);
+  }
+  if(held.on){
+    setGlass(held.g,held.fill,BEERS[held.beer].color);
+    camera.getWorldDirection(_f);_r.crossVectors(_f,_up).normalize();
+    _t.copy(camera.position).addScaledVector(_f,0.55).addScaledVector(_r,0.22);_t.y-=0.28;
+    held.g.position.lerp(pouring?glassSpot:_t,Math.min(1,dt*12));
+    held.g.visible=true;
+  }else held.g.visible=false;
+  stream.visible=pouring;
+  if(pouring){
+    stream.material.color.setHex(BEERS[held.beer].color);
+    const topY=counterY+0.002+(0.012+0.1*held.fill)*GS;
+    _t.set(glassSpot.x,topY,glassSpot.z);
+    _d.subVectors(_t,nozzleW);const len=_d.length();
+    stream.position.copy(nozzleW);stream.scale.set(1,len,1);
+    stream.quaternion.setFromUnitVectors(_up,_d.normalize());
+  }
+}
+function contextHint(){
+  const p=camera.position;
+  if(held.on){
+    if(nearTap()&&held.fill<1)return (isTouch?'Hold USE to pour ':'Hold E to pour ')+BEERS[held.fill>0.02?held.beer:beerSel].name+(held.fill>0.02?'':(isTouch?' \u00b7 BEER: change':' \u00b7 Q: change beer'));
+    const c=nearestWaiting(3.4);
+    if(c)return held.fill>=0.7?((isTouch?'Tap USE: serve ':'Press E: serve ')+BEERS[c.beer].name):'Fill the glass at the tap first';
+    if(rackDist()<1.9)return isTouch?'Tap USE: put the glass back':'Press E: put the glass back';
+    return held.fill>=0.7?'Bring the beer to a customer at the bar':'Carry the glass to the tap behind the bar';
+  }
+  if(rackDist()<1.9)return isTouch?'Tap USE: take a glass':'Press E: take a glass';
+  if(jukeDist()<2.2)return isTouch?'Tap JUKE for music':'Press E for the jukebox';
+  if(p.z>L/2-2.2&&p.x>doorX0&&p.x<doorX1)return 'Step through the door to go outside';
+  return '';
+}
 
 const clock=new THREE.Clock();
 function animate(){
@@ -959,11 +1174,10 @@ function animate(){
   hintTimer-=dt;
   let hs='';
   if(hintTimer>0)hs=hintMsg;
-  else if(controls.isLocked||touchActive){
-    if(jukeDist()<2.2)hs=isTouch?'Tap JUKE for music':'Press E for the jukebox';
-    else if(p.z>L/2-2.2&&p.x>doorX0&&p.x<doorX1)hs='Step through the door to go outside';
-  }
+  else if(controls.isLocked||touchActive)hs=contextHint();
   hintEl.textContent=hs;hintEl.style.display=hs?'block':'none';
+  scoreEl.style.display=(controls.isLocked||touchActive)?'block':'none';
+  updateGame(dt);
 
   fanBlade1.rotation.y=t*2.2;
   fanBlade2.rotation.y=t*2.2+Math.PI/2;
