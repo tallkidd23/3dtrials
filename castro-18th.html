@@ -565,17 +565,40 @@ function flashHint(t){hintEl.textContent=t;hintEl.style.display='block';clearTim
 const hp=makeHeadphones(flashHint);
 const dog=makeDog();scene.add(dog.g);
 const dogS={x:0,z:0,init:false,face:0};
-const LN=10,leashPos=new Float32Array((LN+1)*3);
+const LN=14,leashPos=new Float32Array((LN+1)*3);
 const leashGeo=new THREE.BufferGeometry();leashGeo.setAttribute('position',new THREE.BufferAttribute(leashPos,3));
-const leash=new THREE.Line(leashGeo,new THREE.LineBasicMaterial({color:0xd02a2a}));leash.frustumCulled=false;scene.add(leash);
-const dF=new THREE.Vector3(),dR=new THREE.Vector3(),dU=new THREE.Vector3(0,1,0),dH=new THREE.Vector3(),dC=new THREE.Vector3();
+const leash=new THREE.Line(leashGeo,new THREE.LineBasicMaterial({color:0xe03030}));leash.frustumCulled=false;scene.add(leash);
+const dF=new THREE.Vector3(),dR=new THREE.Vector3(),dU=new THREE.Vector3(0,1,0),dG=new THREE.Vector3(),dC=new THREE.Vector3(),cS=new THREE.Vector3();
+let cInit=false,lpX=0,lpZ=0,mv=0;
+
+/* first-person hand holding the leash loop (attached to the camera) */
+const handG=new THREE.Group();camera.add(handG);
+const skinM=new THREE.MeshLambertMaterial({color:0xe0b08c});
+const sleeveM=new THREE.MeshLambertMaterial({color:0x2f4e7e});
+const redM=new THREE.MeshLambertMaterial({color:0xd02a2a});
+const armA=new THREE.Vector3(0.24,-0.55,-0.12),armB=new THREE.Vector3(0.07,-0.27,-0.5);
+{
+  const dir=new THREE.Vector3().subVectors(armB,armA),len=dir.length();
+  const arm=new THREE.Mesh(new THREE.CylinderGeometry(0.04,0.055,len,10),sleeveM);
+  arm.position.copy(armA).addScaledVector(dir,0.5);
+  arm.quaternion.setFromUnitVectors(dU,dir.clone().normalize());
+  handG.add(arm);
+  const fist=new THREE.Mesh(new THREE.SphereGeometry(0.048,12,10),skinM);
+  fist.scale.set(1,0.85,1.15);fist.position.copy(armB);handG.add(fist);
+  const thumb=new THREE.Mesh(new THREE.SphereGeometry(0.02,8,6),skinM);
+  thumb.position.set(armB.x-0.04,armB.y+0.03,armB.z-0.03);handG.add(thumb);
+  const loop=new THREE.Mesh(new THREE.TorusGeometry(0.035,0.007,6,14),redM);
+  loop.position.set(armB.x,armB.y-0.05,armB.z-0.01);loop.rotation.y=Math.PI/2;handG.add(loop);
+}
+const gripL=new THREE.Vector3(armB.x,armB.y-0.085,armB.z-0.01);
+
 function updateDog(dt,t){
   const p=camera.position;
   camera.getWorldDirection(dF);dF.y=0;if(dF.lengthSq()<1e-4)dF.set(0,0,-1);dF.normalize();
   dR.crossVectors(dF,dU);
   let tx=p.x+dF.x*1.3-dR.x*0.8,tz=p.z+dF.z*1.3-dR.z*0.8;
   if(!stripOK(tx,tz)){tx=p.x+dF.x*0.6;tz=p.z+dF.z*0.6;}
-  if(!dogS.init){dogS.x=tx;dogS.z=tz;dogS.init=true;}
+  if(!dogS.init){dogS.x=tx;dogS.z=tz;dogS.init=true;lpX=p.x;lpZ=p.z;}
   const dx=tx-dogS.x,dz=tz-dogS.z,d=Math.hypot(dx,dz);
   let moving=false;
   if(d>0.4){const s=Math.min(d,Math.max(1.8,d*3)*dt);dogS.x+=dx/d*s;dogS.z+=dz/d*s;dogS.face=Math.atan2(dx,dz);moving=true;}
@@ -587,12 +610,22 @@ function updateDog(dt,t){
   dog.animate(t,moving,false);
   dog.g.updateMatrixWorld(true);
   dog.collar(dC);
-  dH.copy(p).addScaledVector(dF,0.35).addScaledVector(dR,0.28);dH.y=p.y-0.6;
+  if(!cInit){cS.copy(dC);cInit=true;}else cS.lerp(dC,Math.min(1,dt*18));
+  const sp=Math.hypot(p.x-lpX,p.z-lpZ)/Math.max(dt,1e-3);lpX=p.x;lpZ=p.z;
+  mv+=(Math.min(1,sp/4)-mv)*Math.min(1,dt*6);
+  handG.visible=zoomLevel<=1;
+  handG.position.y=Math.sin(t*9)*0.01*mv;
+  handG.rotation.z=Math.sin(t*4.5)*0.03*mv;
+  handG.rotation.x=Math.sin(t*9+1)*0.015*mv;
+  camera.updateMatrixWorld(true);
+  dG.copy(gripL);camera.localToWorld(dG);
+  const dist=dG.distanceTo(cS);
+  const sag=0.1+0.35*(1-clamp(dist/2.4,0,1));
   for(let i=0;i<=LN;i++){
     const s=i/LN;
-    leashPos[i*3]=dH.x+(dC.x-dH.x)*s;
-    leashPos[i*3+1]=dH.y+(dC.y-dH.y)*s-0.2*Math.sin(Math.PI*s);
-    leashPos[i*3+2]=dH.z+(dC.z-dH.z)*s;
+    leashPos[i*3]=dG.x+(cS.x-dG.x)*s;
+    leashPos[i*3+1]=dG.y+(cS.y-dG.y)*s-sag*Math.sin(Math.PI*s);
+    leashPos[i*3+2]=dG.z+(cS.z-dG.z)*s;
   }
   leashGeo.attributes.position.needsUpdate=true;
 }
