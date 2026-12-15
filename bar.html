@@ -13,6 +13,8 @@
   .btn{position:absolute;pointer-events:auto;width:64px;height:64px;border-radius:50%;border:2px solid #ff7a2a99;background:#1a0e08b0;color:#ff9e44;font-size:13px;display:flex;align-items:center;justify-content:center;touch-action:none}
   #bFlash{right:20px;bottom:calc(30px + env(safe-area-inset-bottom))}
   #bRun{right:20px;bottom:calc(110px + env(safe-area-inset-bottom))}
+  #bJuke{right:100px;bottom:calc(30px + env(safe-area-inset-bottom))}
+  #hint{position:fixed;left:50%;bottom:calc(18px + env(safe-area-inset-bottom));transform:translateX(-50%);color:#ffb870;font-size:14px;text-shadow:0 1px 4px #000;z-index:6;display:none;text-align:center;pointer-events:none;padding:0 12px}
   #bMenu{right:16px;top:calc(16px + env(safe-area-inset-top));width:44px;height:44px}
   #jBase,#jKnob{position:absolute;border-radius:50%;display:none;pointer-events:none}
   #jBase{width:110px;height:110px;border:2px solid #ff7a2a66;background:#ff7a2a1a}
@@ -36,11 +38,13 @@ window.onerror=function(msg,src,line,col,err){
 </head>
 <body>
 <div id="msg"></div>
+<div id="hint"></div>
 <div id="ui">
   <div id="jBase"></div><div id="jKnob"></div>
   <div class="btn" id="bMenu">II</div>
   <div class="btn" id="bRun">RUN</div>
   <div class="btn" id="bFlash">LIGHT</div>
+  <div class="btn" id="bJuke">JUKE</div>
 </div>
 <script type="module">
 import * as THREE from 'three';
@@ -849,8 +853,8 @@ const controls=new PointerLockControls(camera,document.body);
 const msg=document.getElementById('msg'),ui=document.getElementById('ui');
 let touchActive=false;
 msg.innerHTML=isTouch
-  ?'<b>Last Call Bar · Castro SF</b><br><br>Tap to enter<br>Left thumb: move · Right side: look<br>LIGHT: flashlight · RUN: sprint<br>Best in landscape'
-  :'<b>Last Call Bar · Castro SF</b><br><br>Click to enter<br>WASD move · Mouse look · F flashlight · Shift run';
+  ?'<b>Last Call Bar · Castro SF</b><br><br>Tap to enter<br>Left thumb: move · Right side: look<br>LIGHT: flashlight · RUN: sprint · JUKE: jukebox<br>Walk out the front door to return to the street<br>Best in landscape'
+  :'<b>Last Call Bar · Castro SF</b><br><br>Click to enter<br>WASD move · Mouse look · F flashlight · E jukebox · Shift run<br>Walk out the front door to return to the street';
 
 function startTouch(){
   touchActive=true;msg.style.display='none';ui.style.display='block';
@@ -904,6 +908,20 @@ document.getElementById('bFlash').addEventListener('touchstart',e=>{e.preventDef
 document.getElementById('bRun').addEventListener('touchstart',e=>{e.preventDefault();touchRun=!touchRun;e.currentTarget.style.background=touchRun?'#ff7a2a88':'#1a0e08b0';},{passive:false});
 document.getElementById('bMenu').addEventListener('touchstart',e=>{e.preventDefault();touchActive=false;ui.style.display='none';msg.style.display='flex';},{passive:false});
 
+const MUSIC={file:'music/jukebox.mp3',title:'Jukebox'};
+const audio=new Audio();audio.loop=true;audio.preload='none';audio.src=MUSIC.file;
+let musicOn=false,musicBad=false,leaving=false,hintTimer=0,hintMsg='';
+const hintEl=document.getElementById('hint');
+function flashHint(t){hintMsg=t;hintTimer=3.5;}
+function jukeDist(){return Math.hypot(camera.position.x-benchX,camera.position.z-jukeZ);}
+function toggleMusic(){
+  if(jukeDist()>2.2){flashHint('Walk up to the jukebox first');return;}
+  if(musicOn){audio.pause();musicOn=false;flashHint('Jukebox off');return;}
+  audio.play().then(()=>{musicOn=true;flashHint('\u266a '+MUSIC.title+' \u00b7 provided by mobygratis');}).catch(()=>{musicBad=true;flashHint('No track yet: add '+MUSIC.file+' to the repo');});
+}
+addEventListener('keydown',e=>{if(e.code==='KeyE')toggleMusic();});
+document.getElementById('bJuke').addEventListener('touchstart',e=>{e.preventDefault();toggleMusic();},{passive:false});
+
 const clock=new THREE.Clock();
 function animate(){
   requestAnimationFrame(animate);
@@ -930,7 +948,22 @@ function animate(){
       if(!hit(p.x,oz))p.z=oz;else if(!hit(ox,p.z))p.x=ox;else{p.x=ox;p.z=oz;}
     }
     p.y=1.55;
+    if(!leaving&&p.z>L/2-0.6&&p.x>doorX0+0.1&&p.x<doorX1-0.1){
+      leaving=true;audio.pause();
+      try{sessionStorage.setItem('castroSpawn','bar');}catch(e){}
+      if(document.exitPointerLock)document.exitPointerLock();
+      location.href='castro-18th.html';
+    }
   }
+  if(musicOn)audio.volume=THREE.MathUtils.clamp(0.95-(jukeDist()-1)/9,0.2,0.95);
+  hintTimer-=dt;
+  let hs='';
+  if(hintTimer>0)hs=hintMsg;
+  else if(controls.isLocked||touchActive){
+    if(jukeDist()<2.2)hs=isTouch?'Tap JUKE for music':'Press E for the jukebox';
+    else if(p.z>L/2-2.2&&p.x>doorX0&&p.x<doorX1)hs='Step through the door to go outside';
+  }
+  hintEl.textContent=hs;hintEl.style.display=hs?'block':'none';
 
   fanBlade1.rotation.y=t*2.2;
   fanBlade2.rotation.y=t*2.2+Math.PI/2;
