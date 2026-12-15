@@ -1,5 +1,47 @@
 import * as THREE from 'three';
 
+/* ---------- wall art: fill the bar's three picture frames from art/*.jpg|png ---------- */
+(function(){
+  const orig=THREE.Object3D.prototype.add;
+  const ART={'0.8x1':'victoria','0.7x0.9':'beer','1.2x0.8':'map'};
+  const exts=['jpg','jpeg','png','webp'];
+  function fillFrame(mesh,name,w,h){
+    const loader=new THREE.TextureLoader();
+    let i=0;
+    const tryNext=()=>{
+      if(i>=exts.length)return;
+      loader.load('art/'+name+'.'+exts[i++],apply,undefined,tryNext);
+    };
+    function apply(tex){
+      tex.colorSpace=THREE.SRGBColorSpace;
+      const fa=w/h,ia=tex.image.width/tex.image.height;
+      if(ia>fa){tex.repeat.x=fa/ia;tex.offset.x=(1-tex.repeat.x)/2;}
+      else{tex.repeat.y=ia/fa;tex.offset.y=(1-tex.repeat.y)/2;}
+      mesh.material=new THREE.MeshStandardMaterial({map:tex,emissiveMap:tex,emissive:0xffffff,emissiveIntensity:0.45,roughness:0.6});
+      const gold=new THREE.MeshStandardMaterial({color:0xb8892f,metalness:0.7,roughness:0.35});
+      const t=0.04,d=0.035,z=0.012;
+      const parts=[[w+2*t,t,0,h/2+t/2],[w+2*t,t,0,-h/2-t/2],[t,h,-w/2-t/2,0],[t,h,w/2+t/2,0]];
+      parts.forEach(p=>{
+        const b=new THREE.Mesh(new THREE.BoxGeometry(p[0],p[1],d),gold);
+        b.position.set(p[2],p[3],z);mesh.add(b);
+      });
+    }
+    tryNext();
+  }
+  THREE.Object3D.prototype.add=function(...objs){
+    const r=orig.apply(this,objs);
+    for(const o of objs){
+      try{
+        if(o&&o.isMesh&&o.geometry&&o.geometry.type==='PlaneGeometry'&&Math.abs(o.position.x-3.35)<0.01&&Math.abs(o.position.y-2.0)<0.01&&!o.userData.artDone){
+          const p=o.geometry.parameters,k=p.width+'x'+p.height;
+          if(ART[k]){o.userData.artDone=true;fillFrame(o,ART[k],p.width,p.height);}
+        }
+      }catch(e){}
+    }
+    return r;
+  };
+})();
+
 export function makeDog(){
   const g=new THREE.Group();
   const fur=new THREE.MeshStandardMaterial({color:0xa4521f,roughness:0.95});
