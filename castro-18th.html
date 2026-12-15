@@ -483,6 +483,13 @@ camera.rotation.set(0,yaw,0,'YXZ');
 scene.add(camera);
 const controls=new PointerLockControls(camera,document.body);
 const msg=document.getElementById('msg'),ui=document.getElementById('ui');
+if(!isTouch){
+  document.querySelectorAll('.btn').forEach(b=>{b.style.display='none';});
+  const kl=document.createElement('div');
+  kl.style.cssText='margin-top:8px;font-size:12px;line-height:1.5;opacity:0.92';
+  kl.innerHTML='WASD move \u00b7 Shift run<br>B binoculars (wheel zooms) \u00b7 T time of day<br>H headphones \u00b7 L jump to Last Call<br>Esc: release mouse / pause';
+  document.getElementById('hud').appendChild(kl);
+}
 let touchActive=false,leaving=false;
 msg.innerHTML=isTouch
   ?'<b>18th Street \u00b7 Church to Last Call Bar</b><br><br>Tap to enter<br>Left thumb: move \u00b7 Right side: look<br>RUN \u00b7 TIME \u00b7 BINOS \u00b7 HEAD (headphones) \u00b7 BAR (jump to Last Call)<br>Your little Brussels griffon walks with you on a leash<br>Step into the Last Call door to go inside<br>Walk back east to return to Dolores Park'
