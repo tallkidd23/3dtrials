@@ -182,23 +182,34 @@ function mesh(geo,mat,x=0,y=0,z=0){const m=new THREE.Mesh(geo,mat);m.position.se
 const darkWood=new THREE.MeshStandardMaterial({color:0x180d08,roughness:0.55,metalness:0.05});
 const wainscotMat=new THREE.MeshStandardMaterial({color:0x22110a,roughness:0.5});
 
-const W=6.8,L=14,H=3.4;
+const W=6.8,L=14,H=4.0,SPR=3.3;
+const ARC_RISE=H-SPR,ARC_R=(W*W/4)/(2*ARC_RISE)+ARC_RISE/2,ARC_A=Math.asin((W/2)/ARC_R);
 
 const floorMesh=mesh(new THREE.PlaneGeometry(W,L),floorMat,0,0,0);
 floorMesh.rotation.x=-Math.PI/2;
 
-const vaultGeo=new THREE.CylinderGeometry(W/2,W/2,L,40,1,true,0,Math.PI);
+const vaultGeo=new THREE.CylinderGeometry(ARC_R,ARC_R,L,48,1,true,Math.PI-ARC_A,2*ARC_A);
+vaultGeo.rotateX(Math.PI/2);
 const ceilingVault=new THREE.Mesh(vaultGeo,vaultMat);
-ceilingVault.rotation.z=Math.PI/2;
-ceilingVault.rotation.y=Math.PI/2;
-ceilingVault.position.set(0,H-W/2,0);
+ceilingVault.position.set(0,H-ARC_R,0);
 scene.add(ceilingVault);
+function lunette(mat,z,rotY){
+  const sh=new THREE.Shape();
+  sh.moveTo(-W/2,SPR);sh.lineTo(W/2,SPR);
+  sh.absarc(0,H-ARC_R,ARC_R,Math.PI/2-ARC_A,Math.PI/2+ARC_A,false);
+  sh.lineTo(-W/2,SPR);
+  const m=new THREE.Mesh(new THREE.ShapeGeometry(sh,24),mat);
+  m.position.z=z;m.rotation.y=rotY;scene.add(m);
+  return m;
+}
 
-const leftWall=mesh(new THREE.PlaneGeometry(L,H),wainscotMat,-W/2,H/2,0);leftWall.rotation.y=Math.PI/2;
-const rightWall=mesh(new THREE.PlaneGeometry(L,H),wainscotMat,W/2,H/2,0);rightWall.rotation.y=-Math.PI/2;
-const backWall=mesh(new THREE.PlaneGeometry(W,H),wainscotMat,0,H/2,-L/2);
+const leftWall=mesh(new THREE.PlaneGeometry(L,SPR),wainscotMat,-W/2,SPR/2,0);leftWall.rotation.y=Math.PI/2;
+const rightWall=mesh(new THREE.PlaneGeometry(L,SPR),wainscotMat,W/2,SPR/2,0);rightWall.rotation.y=-Math.PI/2;
+const backWall=mesh(new THREE.PlaneGeometry(W,SPR),wainscotMat,0,SPR/2,-L/2);
+lunette(wainscotMat,-L/2,0);
 
 function frontPiece(x0,x1,y0,y1){
+  y1=Math.min(y1,SPR);
   const m=mesh(new THREE.PlaneGeometry(x1-x0,y1-y0),darkWood,(x0+x1)/2,(y0+y1)/2,L/2);
   m.rotation.y=Math.PI;
   return m;
@@ -211,6 +222,7 @@ frontPiece(winX0,winX1,winT,H);
 frontPiece(winX1,doorX0,0,H);
 frontPiece(doorX0,doorX1,doorT,H);
 frontPiece(doorX1,W/2,0,H);
+lunette(darkWood,L/2,Math.PI);
 
 const streetSky=mesh(new THREE.PlaneGeometry(16,8),new THREE.MeshBasicMaterial({color:0x0a101d}),0,3.5,L/2+4.0);streetSky.rotation.y=Math.PI;
 const streetGround=mesh(new THREE.PlaneGeometry(16,8),new THREE.MeshStandardMaterial({color:0x151618,roughness:0.9}),0,0,L/2+4.0);streetGround.rotation.x=-Math.PI/2;
