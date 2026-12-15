@@ -1,5 +1,54 @@
 import * as THREE from 'three';
 
+/* ---------- cartoon first-person hand (replaces the simple fist on the street page) ---------- */
+function buildCartoonHand(g,orig){
+  const add=c=>orig.call(g,c);
+  const V=(x,y,z)=>new THREE.Vector3(x,y,z);
+  const UP=V(0,1,0);
+  const skin=new THREE.MeshLambertMaterial({color:0xf5c08a});
+  const ink=new THREE.MeshBasicMaterial({color:0x1a0f08,side:THREE.BackSide});
+  const sleeveM=new THREE.MeshLambertMaterial({color:0x2f4e7e});
+  const cuffM=new THREE.MeshLambertMaterial({color:0xf2f2f2});
+  const redM=new THREE.MeshLambertMaterial({color:0xd02a2a});
+  function sph(p,r,sx,sy,sz){
+    const m=new THREE.Mesh(new THREE.SphereGeometry(r,14,10),skin);
+    m.position.copy(p);m.scale.set(sx,sy,sz);add(m);
+    const o=new THREE.Mesh(new THREE.SphereGeometry(r,14,10),ink);
+    o.position.copy(p);o.scale.set(sx*1.22,sy*1.22,sz*1.22);add(o);
+  }
+  function seg(a,b,r,mat,outline){
+    const d=new THREE.Vector3().subVectors(b,a),len=d.length();
+    const q=new THREE.Quaternion().setFromUnitVectors(UP,d.clone().normalize());
+    const m=new THREE.Mesh(new THREE.CylinderGeometry(r,r,len,12),mat);
+    m.position.copy(a).addScaledVector(d,0.5);m.quaternion.copy(q);add(m);
+    if(outline){
+      const o=new THREE.Mesh(new THREE.CylinderGeometry(r*1.22,r*1.22,len+0.002,12),ink);
+      o.position.copy(m.position);o.quaternion.copy(q);add(o);
+    }
+  }
+  const armA=V(0.24,-0.55,-0.12),W=V(0.075,-0.255,-0.48);
+  const s1=armA.clone().lerp(W,0.9),c1=armA.clone().lerp(W,0.9),c2=armA.clone().lerp(W,0.97);
+  seg(armA,s1,0.045,sleeveM,false);
+  seg(c1,c2,0.05,cuffM,false);
+  sph(V(0.07,-0.292,-0.505),0.04,1.3,0.85,1.0);
+  const fx=[0.031,0.057,0.083,0.109];
+  fx.forEach(x=>{
+    const pts=[V(x,-0.31,-0.532),V(x,-0.352,-0.531),V(x,-0.378,-0.512),V(x,-0.364,-0.489)];
+    for(let i=0;i<pts.length-1;i++)seg(pts[i],pts[i+1],0.0125,skin,true);
+    pts.forEach((p,i)=>sph(p,i===pts.length-1?0.0145:0.0128,1,1,1));
+  });
+  const th=[V(0.018,-0.285,-0.49),V(0.02,-0.33,-0.552),V(0.046,-0.352,-0.552)];
+  for(let i=0;i<th.length-1;i++)seg(th[i],th[i+1],0.0145,skin,true);
+  th.forEach((p,i)=>sph(p,i===th.length-1?0.0165:0.0148,1,1,1));
+  const bar=new THREE.Mesh(new THREE.CylinderGeometry(0.011,0.011,0.17,10),redM);
+  bar.rotation.z=Math.PI/2;bar.position.set(0.07,-0.355,-0.51);add(bar);
+  for(const sx of [-1,1]){
+    const cap=new THREE.Mesh(new THREE.SphereGeometry(0.0155,10,8),redM);
+    cap.position.set(0.07+sx*0.085,-0.355,-0.51);add(cap);
+  }
+  g.add=function(){return this;};
+}
+
 /* ---------- wall art: fill the bar's three picture frames from art/*.jpg|png ---------- */
 (function(){
   const orig=THREE.Object3D.prototype.add;
@@ -32,6 +81,9 @@ import * as THREE from 'three';
     const r=orig.apply(this,objs);
     for(const o of objs){
       try{
+        if(this.isCamera&&o&&o.isGroup&&o.children.length===0&&!o.userData.cartoon){
+          o.userData.cartoon=true;buildCartoonHand(o,orig);
+        }
         if(o&&o.isMesh&&o.geometry&&o.geometry.type==='PlaneGeometry'&&Math.abs(o.position.x-3.35)<0.01&&Math.abs(o.position.y-2.0)<0.01&&!o.userData.artDone){
           const p=o.geometry.parameters,k=p.width+'x'+p.height;
           if(ART[k]){o.userData.artDone=true;fillFrame(o,ART[k],p.width,p.height);}
