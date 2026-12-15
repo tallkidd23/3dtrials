@@ -12,9 +12,13 @@
   #ui{position:fixed;inset:0;display:none;pointer-events:none;z-index:5}
   #hud{position:absolute;left:14px;top:calc(12px + env(safe-area-inset-top));color:#fff;text-shadow:0 1px 4px #000;font-size:14px;line-height:1.4}
   #zone{font-weight:bold;font-size:16px}
+  #bino{position:fixed;inset:0;display:none;pointer-events:none;z-index:4}
+  #bino svg{width:100%;height:100%;display:block}
+  #zoomtxt{position:absolute;left:50%;bottom:calc(14px + env(safe-area-inset-bottom));transform:translateX(-50%);color:#9fe3ff;font-size:18px;font-weight:bold;text-shadow:0 1px 4px #000}
   .btn{position:absolute;pointer-events:auto;width:64px;height:64px;border-radius:50%;border:2px solid #3d8bd499;background:#0c1a2ab0;color:#cfe6ff;font-size:13px;display:flex;align-items:center;justify-content:center;touch-action:none}
   #bTime{right:20px;bottom:calc(30px + env(safe-area-inset-bottom))}
   #bRun{right:20px;bottom:calc(110px + env(safe-area-inset-bottom))}
+  #bBino{right:20px;bottom:calc(190px + env(safe-area-inset-bottom))}
   #bMenu{right:16px;top:calc(16px + env(safe-area-inset-top));width:44px;height:44px}
   #jBase,#jKnob{position:absolute;border-radius:50%;display:none;pointer-events:none}
   #jBase{width:110px;height:110px;border:2px solid #3d8bd466;background:#3d8bd41a}
@@ -38,11 +42,13 @@ window.onerror=function(msg,src,line,col,err){
 </head>
 <body>
 <div id="msg"></div>
+<div id="bino"><svg><defs><mask id="bm"><rect width="100%" height="100%" fill="white"/><circle cx="36%" cy="50%" r="25%" fill="black"/><circle cx="64%" cy="50%" r="25%" fill="black"/></mask></defs><rect width="100%" height="100%" fill="black" mask="url(#bm)"/><g stroke="#9fe3ff" stroke-width="1.5" opacity="0.7"><line x1="31%" y1="50%" x2="41%" y2="50%"/><line x1="36%" y1="45%" x2="36%" y2="55%"/><line x1="59%" y1="50%" x2="69%" y2="50%"/><line x1="64%" y1="45%" x2="64%" y2="55%"/></g></svg><div id="zoomtxt"></div></div>
 <div id="ui">
   <div id="hud"><div id="zone">Mission Dolores Park</div><div id="time">Afternoon</div></div>
   <div id="jBase"></div><div id="jKnob"></div>
   <div class="btn" id="bMenu">II</div>
   <div class="btn" id="bRun">RUN</div>
+  <div class="btn" id="bBino">BINOS</div>
   <div class="btn" id="bTime">TIME</div>
 </div>
 <script type="module">
@@ -802,8 +808,8 @@ const controls=new PointerLockControls(camera,document.body);
 const msg=document.getElementById('msg'),ui=document.getElementById('ui');
 let touchActive=false;
 msg.innerHTML=isTouch
-  ?'<b>Mission Dolores Park \u00b7 San Francisco</b><br><br>Tap to enter<br>Left thumb: move \u00b7 Right side: look<br>RUN: sprint \u00b7 TIME: light<br>Best in landscape'
-  :'<b>Mission Dolores Park \u00b7 San Francisco</b><br><br>Click to enter<br>WASD move \u00b7 Mouse look \u00b7 Shift run \u00b7 T time of day';
+  ?'<b>Mission Dolores Park \u00b7 San Francisco</b><br><br>Tap to enter<br>Left thumb: move \u00b7 Right side: look<br>RUN: sprint \u00b7 TIME: light \u00b7 BINOS: zoom<br>Best in landscape'
+  :'<b>Mission Dolores Park \u00b7 San Francisco</b><br><br>Click to enter<br>WASD move \u00b7 Mouse look \u00b7 Shift run \u00b7 T time of day \u00b7 B binoculars (wheel = zoom)';
 function startTouch(){
   touchActive=true;msg.style.display='none';ui.style.display='block';
   const el=document.documentElement;
@@ -815,10 +821,10 @@ controls.addEventListener('lock',()=>{msg.style.display='none';ui.style.display=
 controls.addEventListener('unlock',()=>{if(!touchActive)msg.style.display='flex';});
 const keys={};
 function cycleTime(){presetIdx=(presetIdx+1)%presets.length;applyPreset(presetIdx);}
-addEventListener('keydown',e=>{keys[e.code]=true;if(e.code==='KeyT')cycleTime();});
+addEventListener('keydown',e=>{keys[e.code]=true;if(e.code==='KeyT')cycleTime();if(e.code==='KeyB')cycleBino();});
 addEventListener('keyup',e=>keys[e.code]=false);
 const jBase=document.getElementById('jBase'),jKnob=document.getElementById('jKnob');
-let moveId=null,lookId=null,jOx=0,jOy=0,jx=0,jy=0,lastX=0,lastY=0,touchRun=false,yaw=-0.52,pitch=0;
+let moveId=null,lookId=null,jOx=0,jOy=0,jx=0,jy=0,lastX=0,lastY=0,touchRun=false,yaw=-0.52,pitch=0,lookK=1;
 const JR=55,cv=renderer.domElement;
 cv.addEventListener('touchstart',e=>{
   e.preventDefault();
@@ -839,7 +845,7 @@ cv.addEventListener('touchmove',e=>{
       jx=dx/JR;jy=dy/JR;
       jKnob.style.left=(jOx+dx-25)+'px';jKnob.style.top=(jOy+dy-25)+'px';
     }else if(t.identifier===lookId){
-      yaw-=(t.clientX-lastX)*0.005;pitch-=(t.clientY-lastY)*0.005;
+      yaw-=(t.clientX-lastX)*0.005*lookK;pitch-=(t.clientY-lastY)*0.005*lookK;
       pitch=clamp(pitch,-1.4,1.4);lastX=t.clientX;lastY=t.clientY;
     }
   }
@@ -855,6 +861,21 @@ document.getElementById('bTime').addEventListener('touchstart',e=>{e.preventDefa
 document.getElementById('bRun').addEventListener('touchstart',e=>{e.preventDefault();touchRun=!touchRun;e.currentTarget.style.background=touchRun?'#3d8bd488':'#0c1a2ab0';},{passive:false});
 document.getElementById('bMenu').addEventListener('touchstart',e=>{e.preventDefault();touchActive=false;ui.style.display='none';msg.style.display='flex';},{passive:false});
 
+const binoEl=document.getElementById('bino'),zoomTxt=document.getElementById('zoomtxt');
+let zoomLevel=1;
+function setZoom(z){
+  zoomLevel=z;
+  camera.fov=THREE.MathUtils.radToDeg(2*Math.atan(Math.tan(THREE.MathUtils.degToRad(65/2))/z));
+  camera.updateProjectionMatrix();
+  controls.pointerSpeed=Math.max(0.1,1.4/z);
+  lookK=Math.max(0.1,1.4/z);
+  binoEl.style.display=z>1?'block':'none';
+  zoomTxt.textContent=z>1?'BINOCULARS '+Math.round(z)+'x':'';
+}
+function cycleBino(){setZoom(zoomLevel===1?8:(zoomLevel<12?16:1));}
+addEventListener('wheel',e=>{if(zoomLevel>1){e.preventDefault();setZoom(clamp(zoomLevel*(e.deltaY<0?1.15:0.87),4,24));}},{passive:false});
+document.getElementById('bBino').addEventListener('touchstart',e=>{e.preventDefault();cycleBino();},{passive:false});
+
 const zoneEl=document.getElementById('zone');
 let zoneTimer=0;
 const clock=new THREE.Clock();
@@ -863,14 +884,14 @@ function animate(){
   const dt=Math.min(clock.getDelta(),0.05),p=camera.position;
   const ox=p.x,oz=p.z;
   if(controls.isLocked){
-    const s=(keys.ShiftLeft?9:3)*dt;
+    const s=(keys.ShiftLeft?9:3)*dt*(zoomLevel>1?0.35:1);
     if(keys.KeyW)controls.moveForward(s);
     if(keys.KeyS)controls.moveForward(-s);
     if(keys.KeyA)controls.moveRight(-s);
     if(keys.KeyD)controls.moveRight(s);
   }else if(touchActive){
     camera.rotation.set(pitch,yaw,0,'YXZ');
-    const s=(touchRun?9:3)*dt,fwd=-jy,rt=jx;
+    const s=(touchRun?9:3)*dt*(zoomLevel>1?0.35:1),fwd=-jy,rt=jx;
     p.x+=(-Math.sin(yaw)*fwd+Math.cos(yaw)*rt)*s;
     p.z+=(-Math.cos(yaw)*fwd-Math.sin(yaw)*rt)*s;
   }
