@@ -12,6 +12,7 @@
   #ui{position:fixed;inset:0;display:none;pointer-events:none;z-index:5}
   #hud{position:absolute;left:14px;top:calc(12px + env(safe-area-inset-top));color:#fff;text-shadow:0 1px 4px #000;font-size:14px;line-height:1.4}
   #zone{font-weight:bold;font-size:16px}
+  #hint{position:fixed;left:50%;top:calc(60px + env(safe-area-inset-top));transform:translateX(-50%);color:#cfe6ff;font-size:14px;text-shadow:0 1px 4px #000;z-index:6;display:none;text-align:center;pointer-events:none;padding:0 12px}
   #bino{position:fixed;inset:0;display:none;pointer-events:none;z-index:4}
   #bino svg{width:100%;height:100%;display:block}
   #zoomtxt{position:absolute;left:50%;bottom:calc(14px + env(safe-area-inset-bottom));transform:translateX(-50%);color:#9fe3ff;font-size:18px;font-weight:bold;text-shadow:0 1px 4px #000}
@@ -20,6 +21,7 @@
   #bRun{right:20px;bottom:calc(110px + env(safe-area-inset-bottom))}
   #bBino{right:20px;bottom:calc(190px + env(safe-area-inset-bottom))}
   #bBar{right:100px;bottom:calc(30px + env(safe-area-inset-bottom))}
+  #bHead{right:180px;bottom:calc(30px + env(safe-area-inset-bottom))}
   #bMenu{right:16px;top:calc(16px + env(safe-area-inset-top));width:44px;height:44px}
   #jBase,#jKnob{position:absolute;border-radius:50%;display:none;pointer-events:none}
   #jBase{width:110px;height:110px;border:2px solid #3d8bd466;background:#3d8bd41a}
@@ -43,6 +45,7 @@ window.onerror=function(msg,src,line,col,err){
 </head>
 <body>
 <div id="msg"></div>
+<div id="hint"></div>
 <div id="bino"><svg><defs><mask id="bm"><rect width="100%" height="100%" fill="white"/><circle cx="36%" cy="50%" r="25%" fill="black"/><circle cx="64%" cy="50%" r="25%" fill="black"/></mask></defs><rect width="100%" height="100%" fill="black" mask="url(#bm)"/><g stroke="#9fe3ff" stroke-width="1.5" opacity="0.7"><line x1="31%" y1="50%" x2="41%" y2="50%"/><line x1="36%" y1="45%" x2="36%" y2="55%"/><line x1="59%" y1="50%" x2="69%" y2="50%"/><line x1="64%" y1="45%" x2="64%" y2="55%"/></g></svg><div id="zoomtxt"></div></div>
 <div id="ui">
   <div id="hud"><div id="zone">18th Street</div><div id="time">Afternoon</div></div>
@@ -51,12 +54,14 @@ window.onerror=function(msg,src,line,col,err){
   <div class="btn" id="bRun">RUN</div>
   <div class="btn" id="bBino">BINOS</div>
   <div class="btn" id="bBar">BAR</div>
+  <div class="btn" id="bHead">HEAD</div>
   <div class="btn" id="bTime">TIME</div>
 </div>
 <script type="module">
 import * as THREE from 'three';
 import {PointerLockControls} from 'three/addons/controls/PointerLockControls.js';
 import {STRIP} from './strip-data.js';
+import {makeDog,makeHeadphones} from './extras.js';
 const BLD=STRIP.b.map(r=>{const o=[r[0],r[1],r[2],r[3]];for(let i=4;i<r.length;i+=2)o.push(o[i-2]+r[i],o[i-1]+r[i+1]);return o;});
 
 const isTouch=matchMedia('(pointer:coarse)').matches||('ontouchstart' in window);
@@ -480,15 +485,15 @@ const controls=new PointerLockControls(camera,document.body);
 const msg=document.getElementById('msg'),ui=document.getElementById('ui');
 let touchActive=false,leaving=false;
 msg.innerHTML=isTouch
-  ?'<b>18th Street \u00b7 Church to Last Call Bar</b><br><br>Tap to enter<br>Left thumb: move \u00b7 Right side: look<br>RUN \u00b7 TIME \u00b7 BINOS \u00b7 BAR (jump to Last Call)<br>Step into the Last Call door to go inside<br>Walk back east to return to Dolores Park'
-  :'<b>18th Street \u00b7 Church to Last Call Bar</b><br><br>Click to enter<br>WASD move \u00b7 Mouse look \u00b7 Shift run<br>T time of day \u00b7 B binoculars \u00b7 L jump to Last Call<br>Step into the Last Call door to go inside<br>Walk back east to return to Dolores Park';
+  ?'<b>18th Street \u00b7 Church to Last Call Bar</b><br><br>Tap to enter<br>Left thumb: move \u00b7 Right side: look<br>RUN \u00b7 TIME \u00b7 BINOS \u00b7 HEAD (headphones) \u00b7 BAR (jump to Last Call)<br>Your little Brussels griffon walks with you on a leash<br>Step into the Last Call door to go inside<br>Walk back east to return to Dolores Park'
+  :'<b>18th Street \u00b7 Church to Last Call Bar</b><br><br>Click to enter<br>WASD move \u00b7 Mouse look \u00b7 Shift run<br>T time of day \u00b7 B binoculars \u00b7 H headphones \u00b7 L jump to Last Call<br>Your little Brussels griffon walks with you on a leash<br>Step into the Last Call door to go inside<br>Walk back east to return to Dolores Park';
 function startTouch(){
   touchActive=true;msg.style.display='none';ui.style.display='block';
   const el=document.documentElement;
   if(el.requestFullscreen)el.requestFullscreen().catch(()=>{});
   if(screen.orientation&&screen.orientation.lock)screen.orientation.lock('landscape').catch(()=>{});
 }
-msg.onclick=()=>{if(isTouch)startTouch();else controls.lock();};
+msg.onclick=()=>{hp.resume();if(isTouch)startTouch();else controls.lock();};
 controls.addEventListener('lock',()=>{msg.style.display='none';ui.style.display='block';});
 controls.addEventListener('unlock',()=>{if(!touchActive&&!leaving)msg.style.display='flex';});
 const keys={};
@@ -497,7 +502,7 @@ function goBar(){
   camera.position.set(BARX,stripH(BARX)+1.65,ZC+2);
   yaw=0;pitch=0.05;camera.rotation.set(pitch,yaw,0,'YXZ');
 }
-addEventListener('keydown',e=>{keys[e.code]=true;if(e.code==='KeyT')cycleTime();if(e.code==='KeyB')cycleBino();if(e.code==='KeyL')goBar();});
+addEventListener('keydown',e=>{keys[e.code]=true;if(e.code==='KeyT')cycleTime();if(e.code==='KeyB')cycleBino();if(e.code==='KeyL')goBar();if(e.code==='KeyH'&&!e.repeat)hp.cycle();});
 addEventListener('keyup',e=>keys[e.code]=false);
 const jBase=document.getElementById('jBase'),jKnob=document.getElementById('jKnob');
 let moveId=null,lookId=null,jOx=0,jOy=0,jx=0,jy=0,lastX=0,lastY=0,touchRun=false;
@@ -535,6 +540,7 @@ function endTouch(e){
 cv.addEventListener('touchend',endTouch);cv.addEventListener('touchcancel',endTouch);
 document.getElementById('bTime').addEventListener('touchstart',e=>{e.preventDefault();cycleTime();},{passive:false});
 document.getElementById('bBar').addEventListener('touchstart',e=>{e.preventDefault();goBar();},{passive:false});
+document.getElementById('bHead').addEventListener('touchstart',e=>{e.preventDefault();hp.cycle();},{passive:false});
 document.getElementById('bRun').addEventListener('touchstart',e=>{e.preventDefault();touchRun=!touchRun;e.currentTarget.style.background=touchRun?'#3d8bd488':'#0c1a2ab0';},{passive:false});
 document.getElementById('bMenu').addEventListener('touchstart',e=>{e.preventDefault();touchActive=false;ui.style.display='none';msg.style.display='flex';},{passive:false});
 
@@ -552,6 +558,44 @@ function setZoom(z){
 function cycleBino(){setZoom(zoomLevel===1?8:(zoomLevel<12?16:1));}
 addEventListener('wheel',e=>{if(zoomLevel>1){e.preventDefault();setZoom(clamp(zoomLevel*(e.deltaY<0?1.15:0.87),4,24));}},{passive:false});
 document.getElementById('bBino').addEventListener('touchstart',e=>{e.preventDefault();cycleBino();},{passive:false});
+
+/* ---------- headphones and leashed Brussels griffon ---------- */
+const hintEl=document.getElementById('hint');let hintTO=0;
+function flashHint(t){hintEl.textContent=t;hintEl.style.display='block';clearTimeout(hintTO);hintTO=setTimeout(()=>{hintEl.style.display='none';},3500);}
+const hp=makeHeadphones(flashHint);
+const dog=makeDog();scene.add(dog.g);
+const dogS={x:0,z:0,init:false,face:0};
+const LN=10,leashPos=new Float32Array((LN+1)*3);
+const leashGeo=new THREE.BufferGeometry();leashGeo.setAttribute('position',new THREE.BufferAttribute(leashPos,3));
+const leash=new THREE.Line(leashGeo,new THREE.LineBasicMaterial({color:0xd02a2a}));leash.frustumCulled=false;scene.add(leash);
+const dF=new THREE.Vector3(),dR=new THREE.Vector3(),dU=new THREE.Vector3(0,1,0),dH=new THREE.Vector3(),dC=new THREE.Vector3();
+function updateDog(dt,t){
+  const p=camera.position;
+  camera.getWorldDirection(dF);dF.y=0;if(dF.lengthSq()<1e-4)dF.set(0,0,-1);dF.normalize();
+  dR.crossVectors(dF,dU);
+  let tx=p.x+dF.x*1.3-dR.x*0.8,tz=p.z+dF.z*1.3-dR.z*0.8;
+  if(!stripOK(tx,tz)){tx=p.x+dF.x*0.6;tz=p.z+dF.z*0.6;}
+  if(!dogS.init){dogS.x=tx;dogS.z=tz;dogS.init=true;}
+  const dx=tx-dogS.x,dz=tz-dogS.z,d=Math.hypot(dx,dz);
+  let moving=false;
+  if(d>0.4){const s=Math.min(d,Math.max(1.8,d*3)*dt);dogS.x+=dx/d*s;dogS.z+=dz/d*s;dogS.face=Math.atan2(dx,dz);moving=true;}
+  const px=dogS.x-p.x,pz=dogS.z-p.z,pd=Math.hypot(px,pz);
+  if(pd>2.4){dogS.x=p.x+px/pd*2.4;dogS.z=p.z+pz/pd*2.4;moving=true;}
+  let da=dogS.face-dog.g.rotation.y;da=Math.atan2(Math.sin(da),Math.cos(da));
+  dog.g.rotation.y+=da*Math.min(1,dt*8);
+  dog.g.position.set(dogS.x,stripH(dogS.x)+0.3,dogS.z);
+  dog.animate(t,moving,false);
+  dog.g.updateMatrixWorld(true);
+  dog.collar(dC);
+  dH.copy(p).addScaledVector(dF,0.35).addScaledVector(dR,0.28);dH.y=p.y-0.6;
+  for(let i=0;i<=LN;i++){
+    const s=i/LN;
+    leashPos[i*3]=dH.x+(dC.x-dH.x)*s;
+    leashPos[i*3+1]=dH.y+(dC.y-dH.y)*s-0.2*Math.sin(Math.PI*s);
+    leashPos[i*3+2]=dH.z+(dC.z-dH.z)*s;
+  }
+  leashGeo.attributes.position.needsUpdate=true;
+}
 
 const zoneEl=document.getElementById('zone');
 let zoneTimer=0;
@@ -600,6 +644,7 @@ function animate(){
   sun.target.position.set(p.x,p.y-1.5,p.z);
   zoneTimer+=dt;
   if(zoneTimer>0.3){zoneTimer=0;zoneEl.textContent=zoneAt(p.x,p.z);}
+  updateDog(dt,clock.elapsedTime);
   renderer.render(scene,camera);
 }
 animate();
