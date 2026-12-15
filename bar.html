@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
-<title>Last Call Bar - SF</title>
+<title>Last Call Bar Tapper</title>
 <style>
   html,body{margin:0;height:100%;overflow:hidden;background:#000;font-family:monospace;touch-action:none;-webkit-user-select:none;user-select:none}
   canvas{display:block;touch-action:none}
@@ -873,8 +873,8 @@ const controls=new PointerLockControls(camera,document.body);
 const msg=document.getElementById('msg'),ui=document.getElementById('ui');
 let touchActive=false;
 msg.innerHTML=isTouch
-  ?'<b>Last Call Bar · Castro SF</b><br><br>Tap to enter<br>Left thumb: move · Right side: look<br>LIGHT: flashlight · RUN: sprint · JUKE: jukebox<br>USE: glass, tap, serve · BEER: switch beer · DUMP: pour out<br>Go behind the bar: take a glass, pour, serve customers<br>Walk out the front door to return to the street<br>Best in landscape'
-  :'<b>Last Call Bar · Castro SF</b><br><br>Click to enter<br>WASD move · Mouse look · F flashlight · Shift run<br>E use (glass, tap, serve, jukebox) · Q switch beer · G pour out / put down<br>Go behind the bar: take a glass, pour, serve customers<br>Walk out the front door to return to the street';
+  ?'<b>LAST CALL BAR TAPPER</b><br>Castro, San Francisco<br><br>Tap to enter<br>Left thumb: move · Right side: look<br>LIGHT: flashlight · RUN: sprint · JUKE: jukebox<br>USE: glass, tap, serve · BEER: switch beer · DUMP: pour out<br>Go behind the bar: take a glass, pour, serve customers<br>Walk out the front door to return to the street<br>Best in landscape'
+  :'<b>LAST CALL BAR TAPPER</b><br>Castro, San Francisco<br><br>Click to enter<br>WASD move · Mouse look · F flashlight · Shift run<br>E use (glass, tap, serve, jukebox) · Q switch beer · G pour out / put down<br>Go behind the bar: take a glass, pour, serve customers<br>Walk out the front door to return to the street';
 
 function startTouch(){
   touchActive=true;msg.style.display='none';ui.style.display='block';
