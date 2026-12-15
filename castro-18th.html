@@ -471,9 +471,9 @@ function stripOK(x,z){
 /* ---------- controls ---------- */
 let yaw=Math.PI/2,pitch=0,lookK=1;
 camera.position.set(X0-4,stripH(X0-4)+1.65,ZC+HW+1.5);
-let spawnBar=false;
+let spawnBar=false,doorArmed=true;
 try{spawnBar=sessionStorage.getItem('castroSpawn')==='bar';sessionStorage.removeItem('castroSpawn');}catch(e){}
-if(spawnBar){yaw=Math.PI;camera.position.set(DOORX,stripH(DOORX)+1.65,-219.6);}
+if(spawnBar){yaw=Math.PI;camera.position.set(DOORX,stripH(DOORX)+1.65,DOORZ+2.8);doorArmed=false;}
 camera.rotation.set(0,yaw,0,'YXZ');
 scene.add(camera);
 const controls=new PointerLockControls(camera,document.body);
@@ -585,7 +585,8 @@ function animate(){
     if(blocked(p.x,p.z)){
       if(!blocked(p.x,oz))p.z=oz;else if(!blocked(ox,p.z))p.x=ox;else{p.x=ox;p.z=oz;}
     }
-    if(!leaving&&Math.abs(p.x-DOORX)<1.0&&p.z<DOORZ+1.2){
+    if(!doorArmed&&Math.hypot(p.x-DOORX,p.z-DOORZ)>2.2)doorArmed=true;
+    if(doorArmed&&!leaving&&Math.abs(p.x-DOORX)<1.0&&p.z<DOORZ+1.2){
       leaving=true;
       try{sessionStorage.setItem('castroSpawn','bar');}catch(e){}
       if(document.exitPointerLock)document.exitPointerLock();
