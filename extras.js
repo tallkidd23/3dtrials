@@ -1,5 +1,95 @@
 import * as THREE from 'three';
 
+/* ---------- Bartop arcade cabinet linking to scan.html ---------- */
+function buildBartopArcade(scene, orig, W, L, counterY, barX, barZ, barL) {
+  const add = o => orig.call(scene, o);
+  const ax = barX + 0.15;
+  const az = barZ - barL / 2 + 0.45;
+  const ay = counterY + 0.002;
+
+  const cabGroup = new THREE.Group();
+  cabGroup.position.set(ax, ay, az);
+  cabGroup.rotation.y = Math.PI / 2;
+
+  const cabWood = new THREE.MeshStandardMaterial({ color: 0x140a1c, roughness: 0.4, metalness: 0.2 });
+  const tMolding = new THREE.MeshStandardMaterial({ color: 0x00e5ff, roughness: 0.3, emissive: 0x0077aa, emissiveIntensity: 0.6 });
+
+  // Main body
+  const body = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.44, 0.34), cabWood);
+  body.position.set(0, 0.22, 0);
+  cabGroup.add(body);
+
+  // Marquee
+  const mqC = document.createElement('canvas'); mqC.width = 256; mqC.height = 64;
+  const mqG = mqC.getContext('2d');
+  mqG.fillStyle = '#05020c'; mqG.fillRect(0, 0, 256, 64);
+  mqG.strokeStyle = '#00ffff'; mqG.lineWidth = 4; mqG.strokeRect(4, 4, 248, 56);
+  mqG.shadowColor = '#00ffff'; mqG.shadowBlur = 12;
+  mqG.fillStyle = '#ffffff'; mqG.font = 'bold 22px monospace'; mqG.textAlign = 'center';
+  mqG.fillText('3D SCAN', 128, 40);
+  const mqTex = new THREE.CanvasTexture(mqC);
+  const mqMesh = new THREE.Mesh(new THREE.PlaneGeometry(0.32, 0.08), new THREE.MeshBasicMaterial({ map: mqTex }));
+  mqMesh.position.set(0, 0.39, 0.171);
+  cabGroup.add(mqMesh);
+
+  // CRT Screen
+  const scC = document.createElement('canvas'); scC.width = 256; scC.height = 200;
+  const scG = scC.getContext('2d');
+  scG.fillStyle = '#08111e'; scG.fillRect(0, 0, 256, 200);
+  scG.fillStyle = '#00ffcc'; scG.font = 'bold 18px monospace'; scG.textAlign = 'center';
+  scG.fillText('> TAP TO ENTER <', 128, 85);
+  scG.fillStyle = '#ff00aa'; scG.font = '14px monospace';
+  scG.fillText('3DPALUSCAN 3DGS', 128, 120);
+  scG.strokeStyle = '#00ffff'; scG.lineWidth = 2; scG.strokeRect(20, 20, 216, 160);
+  const scTex = new THREE.CanvasTexture(scC);
+  const scMesh = new THREE.Mesh(new THREE.PlaneGeometry(0.28, 0.22), new THREE.MeshBasicMaterial({ map: scTex }));
+  scMesh.position.set(0, 0.24, 0.172);
+  scMesh.rotation.x = -0.15;
+  cabGroup.add(scMesh);
+
+  // Screen neon glow
+  const screenGlow = new THREE.PointLight(0x00e5ff, 1.8, 2.2, 2);
+  screenGlow.position.set(0, 0.24, 0.3);
+  cabGroup.add(screenGlow);
+
+  // Control panel (buttons and joystick)
+  const cp = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.03, 0.12), cabWood);
+  cp.position.set(0, 0.08, 0.22);
+  cp.rotation.x = 0.2;
+  cabGroup.add(cp);
+
+  // Joystick
+  const stick = new THREE.Mesh(new THREE.CylinderGeometry(0.005, 0.005, 0.05, 8), new THREE.MeshStandardMaterial({ color: 0xcccccc, metalness: 0.9 }));
+  stick.position.set(-0.08, 0.12, 0.22);
+  cabGroup.add(stick);
+  const ball = new THREE.Mesh(new THREE.SphereGeometry(0.015, 10, 8), new THREE.MeshStandardMaterial({ color: 0xff0044, roughness: 0.2 }));
+  ball.position.set(-0.08, 0.145, 0.22);
+  cabGroup.add(ball);
+
+  // Arcade buttons
+  const btnCols = [0x00ffcc, 0xff0066, 0xffcc00];
+  btnCols.forEach((col, idx) => {
+    const b = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.01, 10), new THREE.MeshStandardMaterial({ color: col, emissive: col, emissiveIntensity: 0.4 }));
+    b.position.set(0.02 + idx * 0.04, 0.10, 0.22);
+    cabGroup.add(b);
+  });
+
+  add(cabGroup);
+
+  // Interaction check function
+  return function checkArcade(pos, isTouch) {
+    const dist = Math.hypot(pos.x - ax, pos.z - az);
+    if (dist < 2.0) {
+      return {
+        near: true,
+        hint: isTouch ? 'Tap ARCADE to launch 3D Scan' : 'Press X: play 3D Scan arcade',
+        launch: () => { location.href = 'scan.html'; }
+      };
+    }
+    return { near: false };
+  };
+}
+
 /* ---------- Dolores Park dressing for the lawn at the east end of 18th Street ---------- */
 function dressPark(scene,orig){
   const add=o=>orig.call(scene,o);
@@ -141,12 +231,15 @@ function buildCartoonHand(g,orig){
 }
 
 /* ---------- scene hooks: wall art in the bar, cartoon hand and park dressing on the street ---------- */
+let checkArcadeGlobal = null;
 (function(){
   const orig=THREE.Object3D.prototype.add;
   const ART={'0.8x1':'victoria','0.7x0.9':'beer','1.2x0.8':'map'};
   const exts=['jpg','JPG','jpeg','JPEG','png','PNG','webp','WEBP'];
   const lawnRef=new THREE.Color(0x6e9a3e);
   let parkDone=false;
+  let arcadeDone=false;
+
   function fillFrame(mesh,name,w,h){
     const loader=new THREE.TextureLoader();
     let i=0;
@@ -170,6 +263,7 @@ function buildCartoonHand(g,orig){
     }
     tryNext();
   }
+
   THREE.Object3D.prototype.add=function(...objs){
     const r=orig.apply(this,objs);
     for(const o of objs){
@@ -181,6 +275,10 @@ function buildCartoonHand(g,orig){
           const c=o.material.color;
           if(Math.abs(c.r-lawnRef.r)<0.003&&Math.abs(c.g-lawnRef.g)<0.003&&Math.abs(c.b-lawnRef.b)<0.003){parkDone=true;dressPark(this,orig);}
         }
+        if(this.isScene&&!arcadeDone&&o&&o.isMesh&&o.geometry&&o.geometry.type==='BoxGeometry'&&o.position.x===-1.4&&Math.abs(o.position.y-1.12)<0.01){
+          arcadeDone=true;
+          checkArcadeGlobal = buildBartopArcade(this, orig, 6.8, 14, 1.16, -1.4, -0.4, 8.6);
+        }
         if(o&&o.isMesh&&o.geometry&&o.geometry.type==='PlaneGeometry'&&Math.abs(o.position.x-3.35)<0.01&&Math.abs(o.position.y-2.0)<0.01&&!o.userData.artDone){
           const p=o.geometry.parameters,k=p.width+'x'+p.height;
           if(ART[k]){o.userData.artDone=true;fillFrame(o,ART[k],p.width,p.height);}
@@ -190,6 +288,8 @@ function buildCartoonHand(g,orig){
     return r;
   };
 })();
+
+export function getArcadeCheck(){ return checkArcadeGlobal; }
 
 export function makeDog(){
   const g=new THREE.Group();
