@@ -11,16 +11,18 @@
   #err{position:fixed;top:10px;left:10px;right:10px;background:#f00c;color:#fff;padding:10px;font-size:12px;z-index:99;display:none;word-break:break-all}
   #status{position:fixed;left:14px;top:calc(12px + env(safe-area-inset-top));color:#d8e6f0;font-size:13px;text-shadow:0 1px 4px #000;z-index:6}
   #ui{position:fixed;inset:0;display:none;pointer-events:none;z-index:5}
-  .btn{position:absolute;pointer-events:auto;width:60px;height:60px;border-radius:50%;border:2px solid #6aa8d899;background:#0c1a2ab0;color:#d8e6f0;font-size:12px;display:flex;align-items:center;justify-content:center;touch-action:none}
-  #bUp{right:20px;bottom:calc(120px + env(safe-area-inset-bottom))}
-  #bDown{right:20px;bottom:calc(40px + env(safe-area-inset-bottom))}
-  #bFlip{right:90px;bottom:calc(40px + env(safe-area-inset-bottom))}
-  #bRun{right:90px;bottom:calc(120px + env(safe-area-inset-bottom))}
+  .btn{position:absolute;pointer-events:auto;width:54px;height:54px;border-radius:50%;border:2px solid #6aa8d899;background:#0c1a2ab0;color:#d8e6f0;font-size:11px;display:flex;align-items:center;justify-content:center;touch-action:none}
+  #bUp{right:16px;bottom:calc(130px + env(safe-area-inset-bottom))}
+  #bDown{right:16px;bottom:calc(66px + env(safe-area-inset-bottom))}
+  #bPitch{right:76px;bottom:calc(66px + env(safe-area-inset-bottom))}
+  #bFlip{right:76px;bottom:calc(130px + env(safe-area-inset-bottom))}
+  #bReset{right:136px;bottom:calc(66px + env(safe-area-inset-bottom))}
+  #bRun{right:136px;bottom:calc(130px + env(safe-area-inset-bottom))}
   #bMenu{right:16px;top:calc(16px + env(safe-area-inset-top));width:44px;height:44px}
   #jBase,#jKnob{position:absolute;border-radius:50%;display:none;pointer-events:none}
   #jBase{width:110px;height:110px;border:2px solid #6aa8d866;background:#6aa8d81a}
   #jKnob{width:50px;height:50px;background:#6aa8d866}
-  #legend{position:fixed;left:14px;bottom:calc(12px + env(safe-area-inset-bottom));font-size:11px;line-height:1.4;color:rgba(255,255,255,0.55);text-shadow:0 1px 3px #000;z-index:6;display:none;pointer-events:none}
+  #legend{position:fixed;left:14px;bottom:calc(12px + env(safe-area-inset-bottom));font-size:11px;line-height:1.4;color:rgba(255,255,255,0.65);text-shadow:0 1px 3px #000;z-index:6;display:none;pointer-events:none}
 </style>
 <div id="err"></div>
 <script>
@@ -46,7 +48,9 @@ window.addEventListener('unhandledrejection',function(ev){var e=document.getElem
   <div class="btn" id="bMenu">II</div>
   <div class="btn" id="bUp">UP</div>
   <div class="btn" id="bDown">DOWN</div>
+  <div class="btn" id="bPitch">TILT</div>
   <div class="btn" id="bFlip">FLIP</div>
+  <div class="btn" id="bReset">CENTER</div>
   <div class="btn" id="bRun">RUN</div>
 </div>
 <script type="module">
@@ -64,32 +68,54 @@ renderer.setPixelRatio(Math.min(devicePixelRatio,isTouch?1.5:2));
 document.body.appendChild(renderer.domElement);
 
 const scene=new THREE.Scene();
-scene.background=new THREE.Color(0x0d1014);
-const camera=new THREE.PerspectiveCamera(65,innerWidth/innerHeight,0.01,500);
+scene.background=new THREE.Color(0x0a0d12);
+
+// near clipping plane 0.02 prevents clipping close splats
+const camera=new THREE.PerspectiveCamera(65,innerWidth/innerHeight,0.02,600);
 camera.rotation.order='YXZ';
-camera.position.set(0,0,0);
+camera.position.set(0, 0.4, 2.2);
 scene.add(camera);
 
 const spark=new SparkRenderer({renderer});
 scene.add(spark);
 
-let flipped=true;
+const splatGroup=new THREE.Group();
+scene.add(splatGroup);
+
+let flipY=true;
+let pitchStep=0; // rotate in 90 deg steps around X
+
+function updateSplatTransform(){
+  splatGroup.rotation.set(0,0,0);
+  splatGroup.rotation.x = (pitchStep * Math.PI / 2) + (flipY ? Math.PI : 0);
+  statusEl.textContent = 'Tilt: ' + (pitchStep * 90) + '° · Inverted: ' + (flipY ? 'Yes' : 'No');
+  setTimeout(()=>{ if(statusEl.textContent.startsWith('Tilt:')) statusEl.textContent=''; }, 2500);
+}
+
 const splat=new SplatMesh({url:SPLAT_URL});
-function applyFlip(){splat.quaternion.set(flipped?1:0,0,0,flipped?0:1);}
-applyFlip();
-scene.add(splat);
-statusEl.textContent='Loading scan (about 8 MB)...';
-if(splat.initialized&&splat.initialized.then){
-  splat.initialized.then(()=>{statusEl.textContent='';}).catch(e=>{statusEl.textContent='Could not load '+SPLAT_URL+': '+(e&&e.message||e);});
-}else{setTimeout(()=>{statusEl.textContent='';},8000);}
+splatGroup.add(splat);
+updateSplatTransform();
+
+statusEl.textContent='Loading scan (about 7.9 MB)...';
+if(splat.initialized && splat.initialized.then){
+  splat.initialized.then(()=>{
+    statusEl.textContent='Scan loaded · Tap to explore';
+    setTimeout(()=>{ if(statusEl.textContent.startsWith('Scan loaded')) statusEl.textContent=''; }, 3000);
+  }).catch(e=>{
+    statusEl.textContent='Could not load '+SPLAT_URL+': '+(e&&e.message||e);
+  });
+}
 
 const controls=new PointerLockControls(camera,document.body);
 const msg=document.getElementById('msg'),ui=document.getElementById('ui'),legend=document.getElementById('legend');
 let touchActive=false;
+
 msg.innerHTML=isTouch
-  ?'<b>Scan walkthrough</b><br><br>Tap to enter<br>Left thumb: move \u00b7 Right side: look<br>UP / DOWN: change height \u00b7 RUN: faster<br>FLIP: turn the scan upside down if it looks inverted'
-  :'<b>Scan walkthrough</b><br><br>Click to enter<br>WASD move \u00b7 Mouse look \u00b7 Shift faster<br>R / F up and down \u00b7 O flip the scan if it looks upside down<br>Esc to pause';
-legend.textContent='WASD move \u00b7 Shift faster \u00b7 R/F up/down \u00b7 O flip \u00b7 Esc pause';
+  ?'<b>Scan Walkthrough</b><br><br>Tap to enter<br>Left thumb: move · Right side: look<br>UP / DOWN: adjust height<br>TILT: cycle 90° · FLIP: invert floor<br>CENTER: reset to view object'
+  :'<b>Scan Walkthrough</b><br><br>Click to enter<br>WASD: move · Mouse: look · Shift: sprint<br>R / F: up & down · T: 90° tilt · O: flip floor<br>C: center view on object · Esc: pause';
+
+legend.textContent='WASD move · R/F height · T tilt 90° · O flip · C center · Esc pause';
+
 function startTouch(){
   touchActive=true;msg.style.display='none';ui.style.display='block';
   const el=document.documentElement;
@@ -100,13 +126,25 @@ msg.onclick=()=>{if(isTouch)startTouch();else controls.lock();};
 controls.addEventListener('lock',()=>{msg.style.display='none';legend.style.display='block';});
 controls.addEventListener('unlock',()=>{if(!touchActive)msg.style.display='flex';});
 
+function resetView(){
+  camera.position.set(0, 0.4, 2.2);
+  yaw = 0; pitch = 0;
+  camera.rotation.set(0, 0, 0, 'YXZ');
+}
+
 const keys={};
-addEventListener('keydown',e=>{keys[e.code]=true;if(e.code==='KeyO'&&!e.repeat){flipped=!flipped;applyFlip();}});
+addEventListener('keydown',e=>{
+  keys[e.code]=true;
+  if(e.code==='KeyO'&&!e.repeat){ flipY=!flipY; updateSplatTransform(); }
+  if(e.code==='KeyT'&&!e.repeat){ pitchStep=(pitchStep+1)%4; updateSplatTransform(); }
+  if(e.code==='KeyC'&&!e.repeat){ resetView(); }
+});
 addEventListener('keyup',e=>keys[e.code]=false);
 
 const jBase=document.getElementById('jBase'),jKnob=document.getElementById('jKnob');
 let moveId=null,lookId=null,jOx=0,jOy=0,jx=0,jy=0,lastX=0,lastY=0,yaw=0,pitch=0,touchRun=false,vert=0;
 const JR=55,cv=renderer.domElement;
+
 cv.addEventListener('touchstart',e=>{
   e.preventDefault();
   for(const t of e.changedTouches){
@@ -117,6 +155,7 @@ cv.addEventListener('touchstart',e=>{
     }else if(lookId===null){lookId=t.identifier;lastX=t.clientX;lastY=t.clientY;}
   }
 },{passive:false});
+
 cv.addEventListener('touchmove',e=>{
   e.preventDefault();
   for(const t of e.changedTouches){
@@ -131,6 +170,7 @@ cv.addEventListener('touchmove',e=>{
     }
   }
 },{passive:false});
+
 function endTouch(e){
   for(const t of e.changedTouches){
     if(t.identifier===moveId){moveId=null;jx=jy=0;jBase.style.display=jKnob.style.display='none';}
@@ -138,6 +178,7 @@ function endTouch(e){
   }
 }
 cv.addEventListener('touchend',endTouch);cv.addEventListener('touchcancel',endTouch);
+
 function hold(id,on,off){
   const el=document.getElementById(id);
   el.addEventListener('touchstart',e=>{e.preventDefault();on();},{passive:false});
@@ -146,33 +187,41 @@ function hold(id,on,off){
 }
 hold('bUp',()=>{vert=1;},()=>{vert=0;});
 hold('bDown',()=>{vert=-1;},()=>{vert=0;});
-document.getElementById('bFlip').addEventListener('touchstart',e=>{e.preventDefault();flipped=!flipped;applyFlip();},{passive:false});
+
+document.getElementById('bPitch').addEventListener('touchstart',e=>{e.preventDefault();pitchStep=(pitchStep+1)%4;updateSplatTransform();},{passive:false});
+document.getElementById('bFlip').addEventListener('touchstart',e=>{e.preventDefault();flipY=!flipY;updateSplatTransform();},{passive:false});
+document.getElementById('bReset').addEventListener('touchstart',e=>{e.preventDefault();resetView();},{passive:false});
 document.getElementById('bRun').addEventListener('touchstart',e=>{e.preventDefault();touchRun=!touchRun;e.currentTarget.style.background=touchRun?'#6aa8d888':'#0c1a2ab0';},{passive:false});
 document.getElementById('bMenu').addEventListener('touchstart',e=>{e.preventDefault();touchActive=false;ui.style.display='none';msg.style.display='flex';},{passive:false});
 
-const fwd=new THREE.Vector3(),right=new THREE.Vector3(),up=new THREE.Vector3(0,1,0);
 const clock=new THREE.Clock();
 renderer.setAnimationLoop(()=>{
   const dt=Math.min(clock.getDelta(),0.05);
   const p=camera.position;
+  // Gentler movement speed: base 0.8 m/s, sprint 2.0 m/s
+  const speed=(keys.ShiftLeft || touchRun ? 2.0 : 0.8)*dt;
+
   if(controls.isLocked){
-    const s=(keys.ShiftLeft?3:1.2)*dt;
-    if(keys.KeyW)controls.moveForward(s);
-    if(keys.KeyS)controls.moveForward(-s);
-    if(keys.KeyA)controls.moveRight(-s);
-    if(keys.KeyD)controls.moveRight(s);
-    if(keys.KeyR)p.y+=s;
-    if(keys.KeyF)p.y-=s;
+    if(keys.KeyW)controls.moveForward(speed);
+    if(keys.KeyS)controls.moveForward(-speed);
+    if(keys.KeyA)controls.moveRight(-speed);
+    if(keys.KeyD)controls.moveRight(speed);
+    if(keys.KeyR)p.y+=speed;
+    if(keys.KeyF)p.y-=speed;
   }else if(touchActive){
     camera.rotation.set(pitch,yaw,0,'YXZ');
-    const s=(touchRun?3:1.2)*dt;
-    p.x+=(-Math.sin(yaw)*(-jy)+Math.cos(yaw)*jx)*s;
-    p.z+=(-Math.cos(yaw)*(-jy)-Math.sin(yaw)*jx)*s;
-    p.y+=vert*s;
+    p.x+=(-Math.sin(yaw)*(-jy)+Math.cos(yaw)*jx)*speed;
+    p.z+=(-Math.cos(yaw)*(-jy)-Math.sin(yaw)*jx)*speed;
+    p.y+=vert*speed;
   }
   renderer.render(scene,camera);
 });
-addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);});
+
+addEventListener('resize',()=>{
+  camera.aspect=innerWidth/innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth,innerHeight);
+});
 </script>
 </body>
 </html>
