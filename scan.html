@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>Scan walkthrough</title>
+<style>
+  html,body{margin:0;height:100%;overflow:hidden;background:#0d1014;font-family:monospace;touch-action:none;-webkit-user-select:none;user-select:none}
+  canvas{display:block;touch-action:none}
+  #msg{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;color:#d8e6f0;background:#000d;cursor:pointer;text-align:center;font-size:18px;padding:20px;z-index:10;line-height:1.6}
+  #err{position:fixed;top:10px;left:10px;right:10px;background:#f00c;color:#fff;padding:10px;font-size:12px;z-index:99;display:none;word-break:break-all}
+  #status{position:fixed;left:14px;top:calc(12px + env(safe-area-inset-top));color:#d8e6f0;font-size:13px;text-shadow:0 1px 4px #000;z-index:6}
+  #ui{position:fixed;inset:0;display:none;pointer-events:none;z-index:5}
+  .btn{position:absolute;pointer-events:auto;width:60px;height:60px;border-radius:50%;border:2px solid #6aa8d899;background:#0c1a2ab0;color:#d8e6f0;font-size:12px;display:flex;align-items:center;justify-content:center;touch-action:none}
+  #bUp{right:20px;bottom:calc(120px + env(safe-area-inset-bottom))}
+  #bDown{right:20px;bottom:calc(40px + env(safe-area-inset-bottom))}
+  #bFlip{right:90px;bottom:calc(40px + env(safe-area-inset-bottom))}
+  #bRun{right:90px;bottom:calc(120px + env(safe-area-inset-bottom))}
+  #bMenu{right:16px;top:calc(16px + env(safe-area-inset-top));width:44px;height:44px}
+  #jBase,#jKnob{position:absolute;border-radius:50%;display:none;pointer-events:none}
+  #jBase{width:110px;height:110px;border:2px solid #6aa8d866;background:#6aa8d81a}
+  #jKnob{width:50px;height:50px;background:#6aa8d866}
+  #legend{position:fixed;left:14px;bottom:calc(12px + env(safe-area-inset-bottom));font-size:11px;line-height:1.4;color:rgba(255,255,255,0.55);text-shadow:0 1px 3px #000;z-index:6;display:none;pointer-events:none}
+</style>
+<div id="err"></div>
+<script>
+window.onerror=function(msg,src,line,col){var e=document.getElementById('err');if(e){e.style.display='block';e.textContent='Error: '+msg+' ('+line+':'+col+')';}};
+window.addEventListener('unhandledrejection',function(ev){var e=document.getElementById('err');if(e){e.style.display='block';e.textContent='Error: '+(ev.reason&&ev.reason.message||ev.reason);}});
+</script>
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/",
+    "@sparkjsdev/spark": "https://sparkjs.dev/releases/spark/2.4.0/spark.module.js"
+  }
+}
+</script>
+</head>
+<body>
+<div id="msg"></div>
+<div id="status"></div>
+<div id="legend"></div>
+<div id="ui">
+  <div id="jBase"></div><div id="jKnob"></div>
+  <div class="btn" id="bMenu">II</div>
+  <div class="btn" id="bUp">UP</div>
+  <div class="btn" id="bDown">DOWN</div>
+  <div class="btn" id="bFlip">FLIP</div>
+  <div class="btn" id="bRun">RUN</div>
+</div>
+<script type="module">
+import * as THREE from 'three';
+import {PointerLockControls} from 'three/addons/controls/PointerLockControls.js';
+import {SparkRenderer,SplatMesh} from '@sparkjsdev/spark';
+
+const SPLAT_URL='video/3dpaluscan.spz';
+const isTouch=matchMedia('(pointer:coarse)').matches;
+const statusEl=document.getElementById('status');
+
+const renderer=new THREE.WebGLRenderer({antialias:false,powerPreference:'high-performance'});
+renderer.setSize(innerWidth,innerHeight);
+renderer.setPixelRatio(Math.min(devicePixelRatio,isTouch?1.5:2));
+document.body.appendChild(renderer.domElement);
+
+const scene=new THREE.Scene();
+scene.background=new THREE.Color(0x0d1014);
+const camera=new THREE.PerspectiveCamera(65,innerWidth/innerHeight,0.01,500);
+camera.rotation.order='YXZ';
+camera.position.set(0,0,0);
+scene.add(camera);
+
+const spark=new SparkRenderer({renderer});
+scene.add(spark);
+
+let flipped=true;
+const splat=new SplatMesh({url:SPLAT_URL});
+function applyFlip(){splat.quaternion.set(flipped?1:0,0,0,flipped?0:1);}
+applyFlip();
+scene.add(splat);
+statusEl.textContent='Loading scan (about 8 MB)...';
+if(splat.initialized&&splat.initialized.then){
+  splat.initialized.then(()=>{statusEl.textContent='';}).catch(e=>{statusEl.textContent='Could not load '+SPLAT_URL+': '+(e&&e.message||e);});
+}else{setTimeout(()=>{statusEl.textContent='';},8000);}
+
+const controls=new PointerLockControls(camera,document.body);
+const msg=document.getElementById('msg'),ui=document.getElementById('ui'),legend=document.getElementById('legend');
+let touchActive=false;
+msg.innerHTML=isTouch
+  ?'<b>Scan walkthrough</b><br><br>Tap to enter<br>Left thumb: move \u00b7 Right side: look<br>UP / DOWN: change height \u00b7 RUN: faster<br>FLIP: turn the scan upside down if it looks inverted'
+  :'<b>Scan walkthrough</b><br><br>Click to enter<br>WASD move \u00b7 Mouse look \u00b7 Shift faster<br>R / F up and down \u00b7 O flip the scan if it looks upside down<br>Esc to pause';
+legend.textContent='WASD move \u00b7 Shift faster \u00b7 R/F up/down \u00b7 O flip \u00b7 Esc pause';
+function startTouch(){
+  touchActive=true;msg.style.display='none';ui.style.display='block';
+  const el=document.documentElement;
+  if(el.requestFullscreen)el.requestFullscreen().catch(()=>{});
+  if(screen.orientation&&screen.orientation.lock)screen.orientation.lock('landscape').catch(()=>{});
+}
+msg.onclick=()=>{if(isTouch)startTouch();else controls.lock();};
+controls.addEventListener('lock',()=>{msg.style.display='none';legend.style.display='block';});
+controls.addEventListener('unlock',()=>{if(!touchActive)msg.style.display='flex';});
+
+const keys={};
+addEventListener('keydown',e=>{keys[e.code]=true;if(e.code==='KeyO'&&!e.repeat){flipped=!flipped;applyFlip();}});
+addEventListener('keyup',e=>keys[e.code]=false);
+
+const jBase=document.getElementById('jBase'),jKnob=document.getElementById('jKnob');
+let moveId=null,lookId=null,jOx=0,jOy=0,jx=0,jy=0,lastX=0,lastY=0,yaw=0,pitch=0,touchRun=false,vert=0;
+const JR=55,cv=renderer.domElement;
+cv.addEventListener('touchstart',e=>{
+  e.preventDefault();
+  for(const t of e.changedTouches){
+    if(t.clientX<innerWidth/2&&moveId===null){
+      moveId=t.identifier;jOx=t.clientX;jOy=t.clientY;jx=jy=0;
+      jBase.style.cssText='display:block;left:'+(jOx-55)+'px;top:'+(jOy-55)+'px';
+      jKnob.style.cssText='display:block;left:'+(jOx-25)+'px;top:'+(jOy-25)+'px';
+    }else if(lookId===null){lookId=t.identifier;lastX=t.clientX;lastY=t.clientY;}
+  }
+},{passive:false});
+cv.addEventListener('touchmove',e=>{
+  e.preventDefault();
+  for(const t of e.changedTouches){
+    if(t.identifier===moveId){
+      let dx=t.clientX-jOx,dy=t.clientY-jOy;const d=Math.hypot(dx,dy);
+      if(d>JR){dx*=JR/d;dy*=JR/d;}
+      jx=dx/JR;jy=dy/JR;
+      jKnob.style.left=(jOx+dx-25)+'px';jKnob.style.top=(jOy+dy-25)+'px';
+    }else if(t.identifier===lookId){
+      yaw-=(t.clientX-lastX)*0.005;pitch-=(t.clientY-lastY)*0.005;
+      pitch=THREE.MathUtils.clamp(pitch,-1.5,1.5);lastX=t.clientX;lastY=t.clientY;
+    }
+  }
+},{passive:false});
+function endTouch(e){
+  for(const t of e.changedTouches){
+    if(t.identifier===moveId){moveId=null;jx=jy=0;jBase.style.display=jKnob.style.display='none';}
+    if(t.identifier===lookId)lookId=null;
+  }
+}
+cv.addEventListener('touchend',endTouch);cv.addEventListener('touchcancel',endTouch);
+function hold(id,on,off){
+  const el=document.getElementById(id);
+  el.addEventListener('touchstart',e=>{e.preventDefault();on();},{passive:false});
+  el.addEventListener('touchend',e=>{e.preventDefault();off();},{passive:false});
+  el.addEventListener('touchcancel',off);
+}
+hold('bUp',()=>{vert=1;},()=>{vert=0;});
+hold('bDown',()=>{vert=-1;},()=>{vert=0;});
+document.getElementById('bFlip').addEventListener('touchstart',e=>{e.preventDefault();flipped=!flipped;applyFlip();},{passive:false});
+document.getElementById('bRun').addEventListener('touchstart',e=>{e.preventDefault();touchRun=!touchRun;e.currentTarget.style.background=touchRun?'#6aa8d888':'#0c1a2ab0';},{passive:false});
+document.getElementById('bMenu').addEventListener('touchstart',e=>{e.preventDefault();touchActive=false;ui.style.display='none';msg.style.display='flex';},{passive:false});
+
+const fwd=new THREE.Vector3(),right=new THREE.Vector3(),up=new THREE.Vector3(0,1,0);
+const clock=new THREE.Clock();
+renderer.setAnimationLoop(()=>{
+  const dt=Math.min(clock.getDelta(),0.05);
+  const p=camera.position;
+  if(controls.isLocked){
+    const s=(keys.ShiftLeft?3:1.2)*dt;
+    if(keys.KeyW)controls.moveForward(s);
+    if(keys.KeyS)controls.moveForward(-s);
+    if(keys.KeyA)controls.moveRight(-s);
+    if(keys.KeyD)controls.moveRight(s);
+    if(keys.KeyR)p.y+=s;
+    if(keys.KeyF)p.y-=s;
+  }else if(touchActive){
+    camera.rotation.set(pitch,yaw,0,'YXZ');
+    const s=(touchRun?3:1.2)*dt;
+    p.x+=(-Math.sin(yaw)*(-jy)+Math.cos(yaw)*jx)*s;
+    p.z+=(-Math.cos(yaw)*(-jy)-Math.sin(yaw)*jx)*s;
+    p.y+=vert*s;
+  }
+  renderer.render(scene,camera);
+});
+addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);});
+</script>
+</body>
+</html>
