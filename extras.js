@@ -32,9 +32,10 @@ function buildBartopArcade(scene, orig, W, L, counterY, barX, barZ, barL) {
   mqMesh.position.set(0, 0.39, 0.171);
   cabGroup.add(mqMesh);
 
-  // CRT Screen
-  const scC = document.createElement('canvas'); scC.width = 256; scC.height = 200;
+  // CRT Screen (canvas is 768x604 so the C64 terminal can draw crisp text on it)
+  const scC = document.createElement('canvas'); scC.width = 768; scC.height = 604;
   const scG = scC.getContext('2d');
+  scG.scale(3, 3.02);
   scG.fillStyle = '#08111e'; scG.fillRect(0, 0, 256, 200);
   scG.fillStyle = '#00ffcc'; scG.font = 'bold 18px monospace'; scG.textAlign = 'center';
   scG.fillText('> TAP TO ENTER <', 128, 85);
@@ -42,6 +43,7 @@ function buildBartopArcade(scene, orig, W, L, counterY, barX, barZ, barL) {
   scG.fillText('3DPALUSCAN 3DGS', 128, 120);
   scG.strokeStyle = '#00ffff'; scG.lineWidth = 2; scG.strokeRect(20, 20, 216, 160);
   const scTex = new THREE.CanvasTexture(scC);
+  window.__arcadeScreen = { canvas: scC, tex: scTex };
   const scMesh = new THREE.Mesh(new THREE.PlaneGeometry(0.28, 0.22), new THREE.MeshBasicMaterial({ map: scTex }));
   scMesh.position.set(0, 0.24, 0.172);
   scMesh.rotation.x = -0.15;
@@ -51,6 +53,7 @@ function buildBartopArcade(scene, orig, W, L, counterY, barX, barZ, barL) {
   const screenGlow = new THREE.PointLight(0x00e5ff, 1.8, 2.2, 2);
   screenGlow.position.set(0, 0.24, 0.3);
   cabGroup.add(screenGlow);
+  window.__arcadeScreen.light = screenGlow;
 
   // Control panel (buttons and joystick)
   const cp = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.03, 0.12), cabWood);
@@ -82,8 +85,11 @@ function buildBartopArcade(scene, orig, W, L, counterY, barX, barZ, barL) {
     if (dist < 2.0) {
       return {
         near: true,
-        hint: isTouch ? 'Tap ARCADE to launch 3D Scan' : 'Press X: play 3D Scan arcade',
-        launch: () => { location.href = 'scan.html'; }
+        hint: isTouch ? 'Tap here to use the C64' : 'Press X: use the C64 terminal',
+        launch: () => {
+          if (window.__c64 && window.__c64.open) window.__c64.open();
+          else location.href = 'scan.html';
+        }
       };
     }
     return { near: false };
@@ -390,3 +396,4 @@ export function makeHeadphones(hint){
 }
 
 if(document.getElementById('bBeer')){import('./multiplayer.js').catch(e=>console.warn(e));}
+if(document.getElementById('bBeer')){import('./c64-arcade.js').catch(e=>console.warn('c64 arcade',e));}
