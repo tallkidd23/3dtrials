@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>Last Call Bar Tapper</title>
+</head>
+<body style="background:#000;color:#ff9e44;font-family:monospace;padding:20px">
+<div id="s">Loading the bar...</div>
+<script>
+function must(t, re, rep, name) {
+  if (!re.test(t)) throw new Error('patch failed: ' + name);
+  return t.replace(re, rep);
+}
+function patch(t) {
+  t = must(t, /function updateGame\(dt\)\{\s*updateCustomers\(dt\);/,
+    'function updateGame(dt){\n  if(!(window.__bar&&window.__bar.guest))updateCustomers(dt);', 'updateGame');
+  t = must(t, /function serve\(c\)\{/,
+    'function serve(c){if(window.__bar&&window.__bar.guest){return window.__bar.guestServe(c);}', 'serve');
+  t = must(t, /function drawBubble\(c,text,sub,col\)\{/,
+    'function drawBubble(c,text,sub,col){c.__bt=[text,sub,col];', 'drawBubble');
+  t = must(t, /function toggleMusic\(\)\{/,
+    'function toggleMusic(){toggleMusic0();try{if(window.__bar&&window.__bar.onJuke)window.__bar.onJuke(trackIdx,musicOn);}catch(e){}}\nfunction toggleMusic0(){', 'toggleMusic');
+  const block = `window.__bar={guest:false,custs,BEERS,held,GS,counterY,scene,camera,hex6,drawBubble,drawOrder,setGlass,makeGameGlass,flashHint,
+get tips(){return tips;},get served(){return served;},
+setTips(a,b){tips=a;served=b;updateScore();},
+addTips(n){tips+=n;served++;updateScore();},
+setJuke(i,on){if(on&&i>=0)playTrack(i);else{audio.pause();musicOn=false;trackIdx=-1;}},
+onJuke:null,guestServe:null};
+`;
+  t = must(t, /const clock=new THREE\.Clock\(\);/, function () { return block + 'const clock=new THREE.Clock();'; }, 'expose');
+  return t;
+}
+(async () => {
+  try {
+    const r = await fetch('bar.html?v=' + Date.now(), { cache: 'no-store' });
+    if (!r.ok) throw new Error('bar.html ' + r.status);
+    const html = patch(await r.text());
+    document.open();
+    document.write(html);
+    document.close();
+  } catch (e) {
+    document.getElementById('s').textContent = 'Could not start the bar: ' + e.message;
+  }
+})();
+</script>
+</body>
+</html>

@@ -1,16 +1,27 @@
 import * as THREE from 'three';
 
 const PREFIX = 'lastcallbar-';
+const ROOM = 'barhangout';
 const qs = new URLSearchParams(location.search);
-let code = (qs.get('room') || '').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 12);
-const joining = !!code;
+let code = (qs.get('room') || '').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 20);
+if (!code) { try { code = sessionStorage.getItem('lcRoom') || ''; } catch (e) {} }
+const wantRoom = !!code;
+if (!code) code = ROOM;
 
-let ctx = null, peer = null, isHost = false, myId = '';
+let ctx = null, peer = null, isHost = false, myId = '', entering = false;
 const conns = new Map();
 const others = new Map();
-let myName = '';
-try { myName = localStorage.getItem('lcName') || ''; } catch (e) {}
-if (!myName) myName = 'Guest' + Math.floor(100 + Math.random() * 900);
+const bar = () => window.__bar || null;
+
+const SHIRTS = [0xd94a4a, 0xf28a3d, 0xf2c14e, 0x58b368, 0x42b8c4, 0x3d7ad9, 0xb05fd1, 0xe87aa0, 0x2f3b52, 0xf4f4f4];
+const SKINS = [0xf6d8bf, 0xf1c9a5, 0xd9a273, 0xa8734a, 0x7a4e32, 0x5c3a26];
+const HATS = ['None', 'Cap', 'Beanie', 'Top hat', 'Long hair'];
+let prof = { name: '', sh: SHIRTS[5], sk: SKINS[1], hat: 0 };
+try { const s = JSON.parse(localStorage.getItem('lcProfile') || 'null'); if (s) prof = Object.assign(prof, s); } catch (e) {}
+if (!prof.name) prof.name = 'Guest' + Math.floor(100 + Math.random() * 900);
+const cleanName = n => String(n || 'Friend').replace(/[^\w \-.!?]/g, '').slice(0, 14) || 'Friend';
+const saveProf = () => { try { localStorage.setItem('lcProfile', JSON.stringify(prof)); } catch (e) {} };
+const myProf = () => ({ name: prof.name, sh: prof.sh, sk: prof.sk, hat: prof.hat });
 
 let toastEl = null, toastTimer = 0;
 function toast(msg, ms = 3500) {
@@ -35,9 +46,6 @@ function loadPeerLib() {
     document.head.appendChild(s);
   });
 }
-
-function hash(str) { let h = 0; for (let i = 0; i < str.length; i++) h = (h * 31 + str.charCodeAt(i)) | 0; return Math.abs(h); }
-const cleanName = n => String(n || 'Friend').replace(/[^\w \-.!?]/g, '').slice(0, 14) || 'Friend';
 
 function drawLabel(canvas, text, bubble) {
   const g = canvas.getContext('2d');
@@ -67,38 +75,68 @@ function makeLabel(text, bubble, scaleX) {
 }
 function setLabel(sp, text, bubble) { drawLabel(sp.userData.canvas, text, bubble); sp.userData.tex.needsUpdate = true; }
 
-function makeAvatar(id, name) {
+function makeAvatar(p) {
   const g = new THREE.Group();
-  const col = new THREE.Color().setHSL((hash(id) % 360) / 360, 0.6, 0.5);
-  const shirt = new THREE.MeshStandardMaterial({ color: col, roughness: 0.7, emissive: col, emissiveIntensity: 0.25 });
-  const skin = new THREE.MeshStandardMaterial({ color: 0xe8b890, roughness: 0.8, emissive: 0x6a4020, emissiveIntensity: 0.3 });
+  const shirt = new THREE.MeshStandardMaterial({ color: p.sh, roughness: 0.7, emissive: p.sh, emissiveIntensity: 0.25 });
+  const skin = new THREE.MeshStandardMaterial({ color: p.sk, roughness: 0.8, emissive: p.sk, emissiveIntensity: 0.15 });
   const pants = new THREE.MeshStandardMaterial({ color: 0x2a3550, roughness: 0.8, emissive: 0x101828, emissiveIntensity: 0.3 });
+  const hatM = new THREE.MeshStandardMaterial({ color: 0x222222, roughness: 0.7, emissive: 0x111111, emissiveIntensity: 0.3 });
+  const hairM = new THREE.MeshStandardMaterial({ color: 0x4a2a14, roughness: 0.8, emissive: 0x2a1408, emissiveIntensity: 0.3 });
   const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.2, 0.5, 4, 10), shirt);
   body.position.y = 0.95; g.add(body);
   const head = new THREE.Mesh(new THREE.SphereGeometry(0.16, 14, 12), skin);
   head.position.y = 1.5; g.add(head);
   const nose = new THREE.Mesh(new THREE.ConeGeometry(0.03, 0.07, 8), skin);
   nose.rotation.x = -Math.PI / 2; nose.position.set(0, 1.49, -0.18); g.add(nose);
+  if (p.hat === 1) {
+    const cap = new THREE.Mesh(new THREE.SphereGeometry(0.17, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2), shirt);
+    cap.position.y = 1.52; g.add(cap);
+    const brim = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.02, 0.14), shirt);
+    brim.position.set(0, 1.56, -0.2); g.add(brim);
+  } else if (p.hat === 2) {
+    const b = new THREE.Mesh(new THREE.SphereGeometry(0.175, 12, 8, 0, Math.PI * 2, 0, Math.PI / 1.7), hatM);
+    b.position.y = 1.51; g.add(b);
+  } else if (p.hat === 3) {
+    const crown = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.13, 0.22, 14), hatM);
+    crown.position.y = 1.76; g.add(crown);
+    const rim = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.02, 16), hatM);
+    rim.position.y = 1.65; g.add(rim);
+  } else if (p.hat === 4) {
+    const top = new THREE.Mesh(new THREE.SphereGeometry(0.175, 12, 8, 0, Math.PI * 2, 0, Math.PI / 1.8), hairM);
+    top.position.y = 1.51; g.add(top);
+    const back = new THREE.Mesh(new THREE.CapsuleGeometry(0.15, 0.22, 4, 8), hairM);
+    back.position.set(0, 1.4, 0.07); g.add(back);
+  }
   const legs = [-1, 1].map(s => {
-    const p = new THREE.Group(); p.position.set(s * 0.1, 0.62, 0);
+    const q = new THREE.Group(); q.position.set(s * 0.1, 0.62, 0);
     const l = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.06, 0.6, 8), pants);
-    l.position.y = -0.3; p.add(l); g.add(p); return p;
+    l.position.y = -0.3; q.add(l); g.add(q); return q;
   });
   const arms = [-1, 1].map(s => {
-    const p = new THREE.Group(); p.position.set(s * 0.27, 1.2, 0);
+    const q = new THREE.Group(); q.position.set(s * 0.27, 1.2, 0);
     const a = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.045, 0.5, 8), shirt);
-    a.position.y = -0.22; p.add(a); g.add(p); return p;
+    a.position.y = -0.22; q.add(a); g.add(q); return q;
   });
-  const tag = makeLabel(name, false, 1.1); tag.position.y = 1.95; g.add(tag);
-  const bub = makeLabel('', true, 1.8); bub.position.y = 2.3; bub.visible = false; g.add(bub);
+  const tag = makeLabel(p.name, false, 1.1); tag.position.y = p.hat === 3 ? 2.15 : 1.95; g.add(tag);
+  const bub = makeLabel('', true, 1.8); bub.position.y = p.hat === 3 ? 2.5 : 2.3; bub.visible = false; g.add(bub);
   ctx.scene.add(g);
-  return { g, legs, arms, tag, bub, bubT: 0, name, tx: 0, ty: 0, tz: 0, tr: 0, init: false, step: 0 };
+  return { g, legs, arms, tag, bub };
 }
 
-function ensure(id, name) {
+function ensure(id, p) {
   let o = others.get(id);
-  if (!o) { o = makeAvatar(id, cleanName(name)); others.set(id, o); }
-  else if (name && cleanName(name) !== o.name) { o.name = cleanName(name); setLabel(o.tag, o.name, false); }
+  const np = p ? { name: cleanName(p.name), sh: +p.sh || SHIRTS[5], sk: +p.sk || SKINS[1], hat: +p.hat || 0 } : null;
+  if (!o) {
+    const pp = np || { name: 'Friend', sh: SHIRTS[5], sk: SKINS[1], hat: 0 };
+    o = Object.assign(makeAvatar(pp), { p: pp, name: pp.name, bubT: 0, tx: 0, ty: 0, tz: 0, tr: 0, init: false, step: 0 });
+    others.set(id, o);
+  } else if (np && JSON.stringify(np) !== JSON.stringify(o.p)) {
+    const old = o.g;
+    const pos = old.position.clone(), rot = old.rotation.y;
+    ctx.scene.remove(old);
+    Object.assign(o, makeAvatar(np), { p: np, name: np.name });
+    o.g.position.copy(pos); o.g.rotation.y = rot;
+  }
   return o;
 }
 function removeOther(id) {
@@ -113,16 +151,109 @@ function sendAll(msg, exceptId) {
   for (const [id, c] of conns) if (id !== exceptId && c.open) { try { c.send(msg); } catch (e) {} }
 }
 
+/* ---------- shared bartender game ---------- */
+const ST = ['empty', 'waiting', 'drinking', 'leaving'];
+let snapT = 0;
+
+function makeSnap() {
+  const B = bar();
+  return {
+    t: 'g', tips: B.tips, served: B.served,
+    c: B.custs.map(c => [
+      Math.max(0, ST.indexOf(c.state)), c.beer, Math.round(c.patience || 0), c.hurry ? 1 : 0,
+      c.sk.color.getHex(), c.sh.color.getHex(), c.pt.color.getHex(),
+      +(c.t || 0).toFixed(1), +(c.total || 1).toFixed(1), +(c.fillAtServe || 1).toFixed(2),
+      c.bub.visible ? 1 : 0, c.__bt || null
+    ])
+  };
+}
+function applySnap(d) {
+  const B = bar();
+  if (!B || !d || !Array.isArray(d.c)) return;
+  B.setTips(d.tips | 0, d.served | 0);
+  d.c.forEach((a, i) => {
+    const c = B.custs[i];
+    if (!c) return;
+    const st = ST[a[0]] || 'empty';
+    if (st === 'empty') {
+      if (c.glass) { B.scene.remove(c.glass); c.glass = null; }
+      c.g.visible = false; c.bub.visible = false; c.state = 'empty';
+      return;
+    }
+    c.g.visible = true;
+    c.sk.color.setHex(a[4]); c.sh.color.setHex(a[5]); c.pt.color.setHex(a[6]);
+    c.beer = a[1]; c.patience = a[2]; c.state = st;
+    if (a[11]) {
+      const key = JSON.stringify(a[11]);
+      if (c.__key !== key) { c.__key = key; B.drawBubble(c, a[11][0], a[11][1], a[11][2]); }
+    }
+    c.bub.visible = !!a[10];
+    if (st === 'drinking') {
+      if (!c.glass) {
+        const pg = B.makeGameGlass(B.GS);
+        pg.position.set(-1.1, B.counterY + 0.002, c.z);
+        B.scene.add(pg); c.glass = pg;
+      }
+      B.setGlass(c.glass, a[9] * Math.max(0, a[7] / (a[8] || 1)), B.BEERS[a[1]].color);
+    } else if (c.glass) { B.scene.remove(c.glass); c.glass = null; }
+  });
+}
+function clearCustomers() {
+  const B = bar();
+  if (!B) return;
+  B.custs.forEach(c => {
+    if (c.glass) { B.scene.remove(c.glass); c.glass = null; }
+    c.state = 'empty'; c.g.visible = false; c.bub.visible = false;
+  });
+}
+function enterGuest() {
+  const B = bar();
+  if (!B || B.guest) return;
+  B.guest = true;
+  clearCustomers();
+  B.guestServe = c => {
+    const h = B.held;
+    if (h.fill < 0.7) { B.flashHint('Fill the glass first (hold E at the tap)'); return; }
+    if (h.beer !== c.beer) { B.flashHint('Wrong beer: they ordered ' + B.BEERS[c.beer].name); return; }
+    sendAll({ t: 'serve', slot: B.custs.indexOf(c), beer: h.beer, fill: +h.fill.toFixed(2) });
+    h.on = false; h.fill = 0;
+    B.flashHint('Order sent to the host');
+  };
+}
+function leaveGuest() {
+  const B = bar();
+  if (!B || !B.guest) return;
+  B.guest = false;
+  clearCustomers();
+}
+function hostServe(conn, d) {
+  const B = bar();
+  if (!B || B.guest) return;
+  const c = B.custs[d.slot | 0];
+  const beer = d.beer | 0, fill = Math.min(1, Math.max(0, +d.fill || 0));
+  if (!c || c.state !== 'waiting' || c.beer !== beer || fill < 0.7) { try { conn.send({ t: 'nope' }); } catch (e) {} return; }
+  const perfect = fill >= 0.9, fast = c.patience > 30;
+  const tip = 5 + (perfect ? 2 : 0) + (fast ? 2 : 0);
+  B.addTips(tip);
+  const pg = B.makeGameGlass(B.GS);
+  pg.position.set(-1.1, B.counterY + 0.002, c.z);
+  B.setGlass(pg, fill, B.BEERS[beer].color); B.scene.add(pg);
+  c.glass = pg; c.fillAtServe = fill; c.state = 'drinking'; c.total = c.t = 12 + Math.random() * 6;
+  B.drawBubble(c, 'Cheers! +$' + tip, perfect ? 'Perfect pour' : 'Thanks', B.hex6(B.BEERS[beer].color));
+  c.flashT = 2.2;
+}
+
+/* ---------- networking ---------- */
 function onData(c, d) {
   if (!d || typeof d !== 'object') return;
   const from = isHost ? c.peer : (d.from || c.peer);
   if (d.t === 'hi') {
     const isNew = !others.has(from);
-    const o = ensure(from, d.name);
+    const o = ensure(from, d.p);
     if (isNew) toast(o.name + ' joined the bar');
     if (isHost) {
-      if (isNew) for (const [id, oo] of others) if (id !== from) c.send({ t: 'hi', from: id, name: oo.name });
-      sendAll({ t: 'hi', from, name: o.name }, c.peer);
+      if (isNew) for (const [id, oo] of others) if (id !== from) c.send({ t: 'hi', from: id, p: oo.p });
+      sendAll({ t: 'hi', from, p: o.p }, c.peer);
     }
   } else if (d.t === 's') {
     const o = ensure(from);
@@ -137,21 +268,42 @@ function onData(c, d) {
     if (isHost) sendAll({ t: 'c', from, m }, c.peer);
   } else if (d.t === 'bye') {
     removeOther(from);
+  } else if (d.t === 'g') {
+    if (!isHost) applySnap(d);
+  } else if (d.t === 'serve') {
+    if (isHost) hostServe(c, d);
+  } else if (d.t === 'nope') {
+    const B = bar(); if (B) B.flashHint('Too late: that order changed');
+  } else if (d.t === 'j') {
+    const B = bar();
+    if (B) B.setJuke(d.i | 0, !!d.on);
+    if (isHost) sendAll({ t: 'j', i: d.i, on: d.on }, c.peer);
   }
 }
 
 function setupConn(c) {
   c.on('open', () => {
     conns.set(c.peer, c);
-    c.send({ t: 'hi', name: myName });
+    c.send({ t: 'hi', p: myProf() });
     toast('Connected');
+    if (!isHost) enterGuest();
     updateUI();
   });
   c.on('data', d => onData(c, d));
+  let done = false;
   const gone = () => {
+    if (done) return; done = true;
     conns.delete(c.peer);
     if (isHost) { sendAll({ t: 'bye', from: c.peer }, c.peer); removeOther(c.peer); }
-    else { for (const id of [...others.keys()]) removeOther(id); }
+    else {
+      for (const id of [...others.keys()]) removeOther(id);
+      leaveGuest();
+      if (!conns.size) {
+        try { peer.destroy(); } catch (e) {}
+        peer = null;
+        setTimeout(enterRoom, 1500);
+      }
+    }
     updateUI();
   };
   c.on('close', gone);
@@ -164,38 +316,53 @@ function wirePeer() {
   peer.on('disconnected', () => { try { peer.reconnect(); } catch (e) {} });
 }
 
-async function startHost() {
-  if (peer) return;
+async function enterRoom() {
+  if (entering || peer) return;
+  entering = true;
+  try { await loadPeerLib(); } catch (e) { toast('Multiplayer library failed to load'); entering = false; return; }
+  entering = false;
+  tryHost(false);
+}
+function tryHost(second) {
   isHost = true;
-  try { await loadPeerLib(); } catch (e) { toast('Multiplayer library failed to load'); return; }
-  peer = new Peer(PREFIX + code);
+  const p = new Peer(PREFIX + code);
+  peer = p;
   wirePeer();
-  peer.on('open', () => toast('Room open. Waiting for your friend...', 5000));
-  peer.on('error', e => {
-    if (e.type === 'unavailable-id') { toast('That room code is taken. Reload and try again.'); }
-    else toast('Network error: ' + e.type);
+  p.on('open', () => toast('You are hosting the bar. Friends can join with the same link.', 4500));
+  p.on('error', e => {
+    if (e.type === 'unavailable-id') {
+      try { p.destroy(); } catch (x) {}
+      peer = null; isHost = false;
+      startJoin(second);
+    } else toast('Network error: ' + e.type);
   });
 }
-
-async function startJoin() {
-  try { await loadPeerLib(); } catch (e) { toast('Multiplayer library failed to load'); return; }
-  peer = new Peer();
+function startJoin(second) {
+  const p = new Peer();
+  peer = p;
   wirePeer();
   let tries = 0;
   const attempt = () => {
-    if (conns.size || tries >= 12) { if (!conns.size) toast('Nobody is in that room yet. Ask your friend to tap INVITE again.', 6000); return; }
+    if (peer !== p) return;
+    if (conns.size) return;
+    if (tries >= 12) {
+      try { p.destroy(); } catch (e) {}
+      peer = null;
+      if (!second) { tryHost(true); } else toast('Could not reach the room. Try again in a minute.', 6000);
+      return;
+    }
     tries++;
-    setupConn(peer.connect(PREFIX + code, { reliable: true }));
+    setupConn(p.connect(PREFIX + code, { reliable: true }));
     setTimeout(attempt, 4000);
   };
-  peer.on('open', () => { toast('Joining the bar...'); attempt(); });
-  peer.on('error', e => { if (e.type !== 'peer-unavailable') toast('Network error: ' + e.type); });
+  p.on('open', () => { toast('Joining the bar...'); attempt(); });
+  p.on('error', e => { if (e.type !== 'peer-unavailable') toast('Network error: ' + e.type); });
 }
 
 async function invite() {
-  if (!code) code = Math.random().toString(36).slice(2, 7);
+  try { sessionStorage.setItem('lcRoom', code); } catch (e) {}
+  if (!peer) enterRoom();
   const link = location.origin + location.pathname + '?room=' + code;
-  if (!peer) startHost();
   try {
     if (navigator.share) {
       await navigator.share({ title: 'Last Call Bar Tapper', text: 'Meet me at the bar!', url: link });
@@ -210,23 +377,19 @@ async function invite() {
 function chat() {
   if (!conns.size) { toast('Nobody is here yet. Tap INVITE first.'); return; }
   try { document.exitPointerLock(); } catch (e) {}
-  const m = prompt('Say something (or /name Bob)');
+  const m = prompt('Say something');
   if (!m) return;
-  if (m.startsWith('/name ')) {
-    myName = cleanName(m.slice(6));
-    try { localStorage.setItem('lcName', myName); } catch (e) {}
-    sendAll({ t: 'hi', name: myName }); toast('You are now ' + myName); return;
-  }
   const txt = m.slice(0, 120);
   sendAll({ t: 'c', m: txt });
   toast('You: ' + txt, 4000);
 }
 
-let bInvite = null, bChat = null;
+/* ---------- UI ---------- */
+let bInvite = null, bChat = null, bMe = null, panel = null;
 function mkBtn(id, label, css, fn) {
   const b = document.createElement('div');
   b.className = 'btn'; b.id = id; b.textContent = label;
-  b.style.cssText = css + ';width:70px;border-radius:24px;font-size:12px;cursor:pointer';
+  b.style.cssText = css + ';width:70px;height:44px;border-radius:24px;font-size:12px;cursor:pointer';
   ['pointerdown', 'touchstart', 'touchend', 'mousedown'].forEach(ev => b.addEventListener(ev, e => e.stopPropagation(), { passive: true }));
   b.addEventListener('click', e => { e.stopPropagation(); fn(); });
   (document.getElementById('ui') || document.body).appendChild(b);
@@ -237,23 +400,68 @@ function updateUI() {
   if (bInvite) bInvite.textContent = conns.size ? ('HERE ' + (others.size + 1)) : 'INVITE';
 }
 
+function hex(n) { return '#' + n.toString(16).padStart(6, '0'); }
+function openProfile() {
+  try { document.exitPointerLock(); } catch (e) {}
+  if (panel) panel.remove();
+  const d = Object.assign({}, prof);
+  panel = document.createElement('div');
+  panel.style.cssText = 'position:fixed;inset:0;z-index:20;background:#000c;display:flex;align-items:center;justify-content:center;font:14px monospace;color:#ffb870';
+  const box = document.createElement('div');
+  box.style.cssText = 'background:#1a0e08;border:2px solid #ff7a2a99;border-radius:14px;padding:14px;width:min(86vw,420px);max-height:90vh;overflow:auto';
+  const row = (title, el) => { const r = document.createElement('div'); r.style.cssText = 'margin:8px 0'; const t = document.createElement('div'); t.textContent = title; t.style.marginBottom = '4px'; r.append(t, el); box.appendChild(r); };
+  const name = document.createElement('input');
+  name.value = d.name; name.maxLength = 14;
+  name.style.cssText = 'width:100%;box-sizing:border-box;font:16px monospace;padding:8px;border-radius:8px;border:1px solid #ff7a2a99;background:#2a1810;color:#ffd9aa';
+  name.addEventListener('input', () => { d.name = name.value; });
+  ['keydown', 'keyup'].forEach(ev => name.addEventListener(ev, e => e.stopPropagation()));
+  row('Name', name);
+  const swatches = (list, key) => {
+    const w = document.createElement('div'); w.style.cssText = 'display:flex;flex-wrap:wrap;gap:8px';
+    const draw = () => { [...w.children].forEach((s, i) => { s.style.outline = d[key] === list[i] ? '3px solid #fff' : 'none'; }); };
+    list.forEach(v => { const s = document.createElement('div'); s.style.cssText = 'width:34px;height:34px;border-radius:50%;background:' + hex(v) + ';cursor:pointer'; s.addEventListener('click', () => { d[key] = v; draw(); }); w.appendChild(s); });
+    draw(); return w;
+  };
+  row('Shirt', swatches(SHIRTS, 'sh'));
+  row('Skin', swatches(SKINS, 'sk'));
+  const hw = document.createElement('div'); hw.style.cssText = 'display:flex;flex-wrap:wrap;gap:8px';
+  const hdraw = () => { [...hw.children].forEach((s, i) => { s.style.background = d.hat === i ? '#ff7a2a' : '#2a1810'; s.style.color = d.hat === i ? '#1a0e08' : '#ffb870'; }); };
+  HATS.forEach((h, i) => { const s = document.createElement('div'); s.textContent = h; s.style.cssText = 'padding:8px 10px;border:1px solid #ff7a2a99;border-radius:8px;cursor:pointer'; s.addEventListener('click', () => { d.hat = i; hdraw(); }); hw.appendChild(s); });
+  hdraw();
+  row('Hat / hair', hw);
+  const bw = document.createElement('div'); bw.style.cssText = 'display:flex;gap:10px;margin-top:12px';
+  const mk = (t, fn) => { const b = document.createElement('div'); b.textContent = t; b.style.cssText = 'flex:1;text-align:center;padding:12px;border:1px solid #ff7a2a99;border-radius:10px;cursor:pointer;background:#2a1810'; b.addEventListener('click', fn); bw.appendChild(b); };
+  mk('Save', () => {
+    prof = { name: cleanName(d.name) === 'Friend' && !d.name.trim() ? prof.name : cleanName(d.name), sh: d.sh, sk: d.sk, hat: d.hat };
+    saveProf(); sendAll({ t: 'hi', p: myProf() });
+    panel.remove(); panel = null; toast('Saved. You are ' + prof.name);
+  });
+  mk('Cancel', () => { panel.remove(); panel = null; });
+  box.appendChild(bw);
+  panel.appendChild(box);
+  ['pointerdown', 'touchstart', 'touchend', 'mousedown', 'touchmove'].forEach(ev => panel.addEventListener(ev, e => e.stopPropagation(), { passive: true }));
+  document.body.appendChild(panel);
+}
+
 function init() {
   const top = 'calc(86px + env(safe-area-inset-top))';
   bInvite = mkBtn('bInvite', 'INVITE', 'left:14px;top:' + top, invite);
-  bChat = mkBtn('bChat', 'CHAT', 'left:14px;top:calc(166px + env(safe-area-inset-top));display:none', chat);
-  bInvite.style.height = '44px'; bChat.style.height = '44px';
+  bMe = mkBtn('bMe', 'ME', 'left:14px;top:calc(140px + env(safe-area-inset-top))', openProfile);
+  bChat = mkBtn('bChat', 'CHAT', 'left:14px;top:calc(194px + env(safe-area-inset-top));display:none', chat);
   addEventListener('keydown', e => {
-    if (e.repeat) return;
+    if (e.repeat || (e.target && e.target.tagName === 'INPUT')) return;
     if (e.code === 'KeyI') invite();
     else if (e.code === 'KeyY') setTimeout(chat, 30);
+    else if (e.code === 'KeyP') setTimeout(openProfile, 30);
   });
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden && peer && peer.disconnected) { try { peer.reconnect(); } catch (e) {} }
   });
-  if (joining) startJoin();
-  else if (!isTouchDevice()) toast('Press I to invite a friend, Y to chat', 5000);
+  const B = bar();
+  if (B) B.onJuke = (i, on) => sendAll({ t: 'j', i, on: on ? 1 : 0 });
+  if (wantRoom) enterRoom();
+  else if (!matchMedia('(pointer:coarse)').matches) toast('Press I to invite, Y to chat, P for your look', 5000);
 }
-function isTouchDevice() { return matchMedia('(pointer:coarse)').matches; }
 
 let lastT = performance.now(), sendT = 0, lx = 1e9, lz = 1e9, lr = 1e9, keepT = 0;
 function tick() {
@@ -262,7 +470,7 @@ function tick() {
   lastT = now;
   const cam = ctx.camera;
 
-  sendT += dt; keepT += dt;
+  sendT += dt; keepT += dt; snapT += dt;
   if (conns.size && sendT >= 0.1) {
     sendT = 0;
     const p = cam.position, r = cam.rotation.y;
@@ -271,6 +479,11 @@ function tick() {
       keepT = 0; lx = p.x; lz = p.z; lr = r;
       sendAll({ t: 's', x: +p.x.toFixed(3), y: +(p.y - 1.55).toFixed(3), z: +p.z.toFixed(3), r: +r.toFixed(3) });
     }
+  }
+  if (conns.size && isHost && snapT >= 0.25) {
+    snapT = 0;
+    const B = bar();
+    if (B && !B.guest) sendAll(makeSnap());
   }
 
   const k = 1 - Math.exp(-dt * 10);
