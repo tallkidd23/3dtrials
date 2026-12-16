@@ -291,6 +291,35 @@ let checkArcadeGlobal = null;
 
 export function getArcadeCheck(){ return checkArcadeGlobal; }
 
+/* ---------- arcade launch prompt: self-contained, no change to bar.html needed ---------- */
+(function(){
+  try{
+    if(!document.getElementById('bBeer'))return;
+    const touchDev=matchMedia('(pointer:coarse)').matches||('ontouchstart' in window);
+    const hintEl=document.createElement('div');
+    hintEl.style.cssText='position:fixed;left:50%;top:18%;transform:translateX(-50%);padding:10px 16px;border-radius:12px;background:#000c;color:#00ffee;border:2px solid #00e5ff;font:15px monospace;z-index:8;display:none;text-align:center;-webkit-user-select:none;user-select:none;'+(touchDev?'pointer-events:auto;cursor:pointer;':'pointer-events:none;');
+    document.body.appendChild(hintEl);
+    let info=null;
+    const launch=()=>{ if(info&&info.near&&info.launch)info.launch(); };
+    const proto=THREE.PerspectiveCamera.prototype;
+    const prevUMW=proto.updateMatrixWorld;
+    proto.updateMatrixWorld=function(...a){
+      const r=prevUMW.apply(this,a);
+      try{
+        if(checkArcadeGlobal&&Math.abs(this.aspect-innerWidth/innerHeight)<0.01){
+          info=checkArcadeGlobal(this.position,touchDev);
+          if(info&&info.near){hintEl.textContent=info.hint;hintEl.style.display='block';}
+          else hintEl.style.display='none';
+        }
+      }catch(e){}
+      return r;
+    };
+    addEventListener('keydown',e=>{ if(e.code==='KeyX'&&!e.repeat)launch(); });
+    hintEl.addEventListener('touchstart',e=>{ e.preventDefault(); launch(); },{passive:false});
+    hintEl.addEventListener('click',launch);
+  }catch(e){ console.warn('arcade prompt',e); }
+})();
+
 export function makeDog(){
   const g=new THREE.Group();
   const fur=new THREE.MeshStandardMaterial({color:0xa4521f,roughness:0.95});
