@@ -47,6 +47,8 @@ function loadPeerLib() {
   });
 }
 
+if (wantRoom) loadPeerLib().catch(() => {});
+
 function drawLabel(canvas, text, bubble) {
   const g = canvas.getContext('2d');
   g.clearRect(0, 0, canvas.width, canvas.height);
@@ -316,47 +318,84 @@ function wirePeer() {
   peer.on('disconnected', () => { try { peer.reconnect(); } catch (e) {} });
 }
 
+const SLOTS = 3;
+const slotId = i => PREFIX + code + (i ? '-' + i : '');
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+let probePeer = null;
+
+function getProbe() {
+  return new Promise((res, rej) => {
+    if (probePeer && probePeer.open) return res(probePeer);
+    const p = new Peer();
+    probePeer = p;
+    p.on('open', () => res(p));
+    p.on('error', e => { if (!p.open) rej(e); });
+  });
+}
+function probe(i) {
+  return new Promise(async resolve => {
+    let p;
+    try { p = await getProbe(); } catch (e) { resolve('none'); return; }
+    const id = slotId(i);
+    const conn = p.connect(id, { reliable: true });
+    let settled = false, t = 0;
+    const onErr = e => { if (e && e.type === 'peer-unavailable' && String(e.message || '').includes(id)) finish('none'); };
+    const finish = r => {
+      if (settled) return;
+      settled = true; clearTimeout(t);
+      try { p.off('error', onErr); } catch (x) {}
+      if (r === 'ok') { peer = p; isHost = false; probePeer = null; wirePeer(); }
+      else { try { conn.close(); } catch (x) {} }
+      resolve(r);
+    };
+    p.on('error', onErr);
+    setupConn(conn);
+    conn.on('open', () => finish('ok'));
+    t = setTimeout(() => finish('stale'), 6000);
+  });
+}
+function claim(i) {
+  return new Promise(resolve => {
+    const p = new Peer(slotId(i));
+    let done = false;
+    p.on('open', id => {
+      if (done) return;
+      done = true;
+      peer = p; isHost = true; myId = id;
+      wirePeer();
+      toast('You are hosting the bar. Friends can join with the same link.', 4500);
+      resolve(true);
+    });
+    p.on('error', e => {
+      if (done) { toast('Network error: ' + e.type); return; }
+      done = true;
+      try { p.destroy(); } catch (x) {}
+      resolve(false);
+    });
+  });
+}
+async function findRoom() {
+  toast('Looking for the bar...', 3000);
+  for (let round = 0; round < 6; round++) {
+    for (let i = 0; i < SLOTS; i++) {
+      let r = await probe(i);
+      if (r === 'none') {
+        if (await claim(i)) { if (probePeer) { try { probePeer.destroy(); } catch (x) {} probePeer = null; } return; }
+        r = await probe(i);
+      }
+      if (r === 'ok') return;
+    }
+    await sleep(1500);
+  }
+  if (probePeer) { try { probePeer.destroy(); } catch (x) {} probePeer = null; }
+  toast('Could not reach the room. Try again in a minute.', 6000);
+}
 async function enterRoom() {
   if (entering || peer) return;
   entering = true;
   try { await loadPeerLib(); } catch (e) { toast('Multiplayer library failed to load'); entering = false; return; }
+  try { await findRoom(); } catch (e) { toast('Could not join: ' + (e && e.type || e)); }
   entering = false;
-  tryHost(false);
-}
-function tryHost(second) {
-  isHost = true;
-  const p = new Peer(PREFIX + code);
-  peer = p;
-  wirePeer();
-  p.on('open', () => toast('You are hosting the bar. Friends can join with the same link.', 4500));
-  p.on('error', e => {
-    if (e.type === 'unavailable-id') {
-      try { p.destroy(); } catch (x) {}
-      peer = null; isHost = false;
-      startJoin(second);
-    } else toast('Network error: ' + e.type);
-  });
-}
-function startJoin(second) {
-  const p = new Peer();
-  peer = p;
-  wirePeer();
-  let tries = 0;
-  const attempt = () => {
-    if (peer !== p) return;
-    if (conns.size) return;
-    if (tries >= 12) {
-      try { p.destroy(); } catch (e) {}
-      peer = null;
-      if (!second) { tryHost(true); } else toast('Could not reach the room. Try again in a minute.', 6000);
-      return;
-    }
-    tries++;
-    setupConn(p.connect(PREFIX + code, { reliable: true }));
-    setTimeout(attempt, 4000);
-  };
-  p.on('open', () => { toast('Joining the bar...'); attempt(); });
-  p.on('error', e => { if (e.type !== 'peer-unavailable') toast('Network error: ' + e.type); });
 }
 
 async function invite() {
