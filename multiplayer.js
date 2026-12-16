@@ -332,7 +332,7 @@ function getProbe() {
     p.on('error', e => { if (!p.open) rej(e); });
   });
 }
-function probe(i) {
+function probe(i, ms) {
   return new Promise(async resolve => {
     let p;
     try { p = await getProbe(); } catch (e) { resolve('none'); return; }
@@ -351,7 +351,7 @@ function probe(i) {
     p.on('error', onErr);
     setupConn(conn);
     conn.on('open', () => finish('ok'));
-    t = setTimeout(() => finish('stale'), 6000);
+    t = setTimeout(() => finish('stale'), ms || 12000);
   });
 }
 function claim(i) {
@@ -367,27 +367,41 @@ function claim(i) {
       resolve(true);
     });
     p.on('error', e => {
-      if (done) { toast('Network error: ' + e.type); return; }
+      if (done) {
+        if (['network', 'disconnected', 'socket-error', 'socket-closed'].includes(e.type)) { try { p.reconnect(); } catch (x) {} return; }
+        toast('Error: ' + e.type + ' ' + String(e.message || '').slice(0, 60), 6000);
+        return;
+      }
       done = true;
       try { p.destroy(); } catch (x) {}
       resolve(false);
     });
   });
 }
+function dropProbe() { if (probePeer) { try { probePeer.destroy(); } catch (x) {} probePeer = null; } }
 async function findRoom() {
-  toast('Looking for the bar...', 3000);
-  for (let round = 0; round < 6; round++) {
-    for (let i = 0; i < SLOTS; i++) {
-      let r = await probe(i);
-      if (r === 'none') {
-        if (await claim(i)) { if (probePeer) { try { probePeer.destroy(); } catch (x) {} probePeer = null; } return; }
-        r = await probe(i);
-      }
-      if (r === 'ok') return;
+  toast('Looking for the bar... (v6)', 3000);
+  let stale0 = 0;
+  for (let round = 0; round < 10; round++) {
+    let r = await probe(0, 14000);
+    if (r === 'ok') return;
+    if (r === 'none') {
+      if (await claim(0)) { dropProbe(); return; }
+      continue;
     }
-    await sleep(1500);
+    toast('Connecting to the host...', 4000);
+    if (++stale0 < 2) continue;
+    for (let i = 1; i < SLOTS; i++) {
+      r = await probe(i, 8000);
+      if (r === 'ok') return;
+      if (r === 'none') {
+        if (await claim(i)) { dropProbe(); return; }
+        r = await probe(i, 8000);
+        if (r === 'ok') return;
+      }
+    }
   }
-  if (probePeer) { try { probePeer.destroy(); } catch (x) {} probePeer = null; }
+  dropProbe();
   toast('Could not reach the room. Try again in a minute.', 6000);
 }
 async function enterRoom() {
