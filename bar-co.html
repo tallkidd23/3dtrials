@@ -33,6 +33,7 @@ onJuke:null,guestServe:null};
 }
 (async () => {
   try {
+    await Promise.all(['extras.js', 'multiplayer.js'].map(f => fetch(f, { cache: 'reload' }).catch(() => {})));
     const r = await fetch('bar.html?v=' + Date.now(), { cache: 'no-store' });
     if (!r.ok) throw new Error('bar.html ' + r.status);
     const html = patch(await r.text());

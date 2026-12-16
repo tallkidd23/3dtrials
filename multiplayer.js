@@ -1,5 +1,8 @@
 import * as THREE from 'three';
 
+const VER = 'v8';
+const SB_URL = 'https://ocmywrzxxwtwmmpdimyz.supabase.co';
+const SB_KEY = 'sb_publishable_TF6zUmD0g6B8BAhgZWVSCA_5IQvMm7h';
 const PREFIX = 'lastcallbar-';
 const ROOM = 'barhangout';
 const qs = new URLSearchParams(location.search);
@@ -8,7 +11,8 @@ if (!code) { try { code = sessionStorage.getItem('lcRoom') || ''; } catch (e) {}
 const wantRoom = !!code;
 if (!code) code = ROOM;
 
-let ctx = null, peer = null, isHost = false, myId = '', entering = false;
+let ctx = null, sb = null, ch = null, isHost = false, entering = false, subscribed = false, joinT = 0, hostId = '';
+const myId = 'p' + Math.random().toString(36).slice(2, 10);
 const conns = new Map();
 const others = new Map();
 const bar = () => window.__bar || null;
@@ -36,18 +40,18 @@ function toast(msg, ms = 3500) {
   toastTimer = setTimeout(() => { toastEl.style.display = 'none'; }, ms);
 }
 
-function loadPeerLib() {
+function loadLib() {
   return new Promise((res, rej) => {
-    if (window.Peer) return res();
+    if (window.supabase && window.supabase.createClient) return res();
     const s = document.createElement('script');
-    s.src = 'https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js';
+    s.src = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js';
     s.onload = res;
-    s.onerror = () => rej(new Error('Could not load PeerJS'));
+    s.onerror = () => rej(new Error('Could not load Supabase'));
     document.head.appendChild(s);
   });
 }
 
-if (wantRoom) loadPeerLib().catch(() => {});
+if (wantRoom) loadLib().catch(() => {});
 
 function drawLabel(canvas, text, bubble) {
   const g = canvas.getContext('2d');
@@ -141,12 +145,12 @@ function ensure(id, p) {
   }
   return o;
 }
-function removeOther(id) {
+function removeOther(id, quiet) {
   const o = others.get(id);
   if (!o) return;
   ctx.scene.remove(o.g);
   others.delete(id);
-  toast(o.name + ' left the bar');
+  if (!quiet) toast(o.name + ' left the bar');
 }
 
 function sendAll(msg, exceptId) {
@@ -283,150 +287,104 @@ function onData(c, d) {
   }
 }
 
-function setupConn(c) {
-  c.on('open', () => {
-    conns.set(c.peer, c);
-    c.send({ t: 'hi', p: myProf() });
-    toast('Connected');
-    if (!isHost) enterGuest();
-    updateUI();
-  });
-  c.on('data', d => onData(c, d));
-  let done = false;
-  const gone = () => {
-    if (done) return; done = true;
-    conns.delete(c.peer);
-    if (isHost) { sendAll({ t: 'bye', from: c.peer }, c.peer); removeOther(c.peer); }
-    else {
-      for (const id of [...others.keys()]) removeOther(id);
-      leaveGuest();
-      if (!conns.size) {
-        try { peer.destroy(); } catch (e) {}
-        peer = null;
-        setTimeout(enterRoom, 1500);
-      }
-    }
-    updateUI();
-  };
-  c.on('close', gone);
-  c.on('error', gone);
+function sendTo(id, d) {
+  if (!ch || !subscribed) return;
+  try {
+    const r = ch.send({ type: 'broadcast', event: 'm', payload: { to: id, from: myId, d } });
+    if (r && r.catch) r.catch(() => {});
+  } catch (e) {}
 }
-
-function wirePeer() {
-  peer.on('open', id => { myId = id; });
-  peer.on('connection', setupConn);
-  peer.on('disconnected', () => { try { peer.reconnect(); } catch (e) {} });
-}
-
-const SLOTS = 3;
-const slotId = i => PREFIX + code + (i ? '-' + i : '');
-const sleep = ms => new Promise(r => setTimeout(r, ms));
-let probePeer = null;
-
-function getProbe() {
-  return new Promise((res, rej) => {
-    if (probePeer && probePeer.open) return res(probePeer);
-    const p = new Peer();
-    probePeer = p;
-    p.on('open', () => res(p));
-    p.on('error', e => { if (!p.open) rej(e); });
-  });
-}
-function probe(i, ms) {
-  return new Promise(async resolve => {
-    let p;
-    try { p = await getProbe(); } catch (e) { resolve('none'); return; }
-    const id = slotId(i);
-    const conn = p.connect(id, { reliable: true });
-    let settled = false, t = 0;
-    const onErr = e => { if (e && e.type === 'peer-unavailable' && String(e.message || '').includes(id)) finish('none'); };
-    const finish = r => {
-      if (settled) return;
-      settled = true; clearTimeout(t);
-      try { p.off('error', onErr); } catch (x) {}
-      if (r === 'ok') { peer = p; isHost = false; probePeer = null; wirePeer(); }
-      else { try { conn.close(); } catch (x) {} }
-      resolve(r);
-    };
-    p.on('error', onErr);
-    setupConn(conn);
-    conn.on('open', () => finish('ok'));
-    t = setTimeout(() => finish('stale'), ms || 12000);
-  });
-}
-function stepDown(p) {
-  toast('Another host has the bar. Joining them...', 4000);
-  try { p.destroy(); } catch (x) {}
-  if (peer === p) peer = null;
-  isHost = false;
-  conns.clear();
-  for (const id of [...others.keys()]) removeOther(id);
-  leaveGuest();
+function addPeer(id) {
+  if (conns.has(id)) return;
+  const c = { peer: id, open: true, send: d => sendTo(id, d) };
+  conns.set(id, c);
+  c.send({ t: 'hi', p: myProf() });
+  setTimeout(() => { if (conns.get(id) === c) c.send({ t: 'hi', p: myProf() }); }, 1500);
+  toast('Connected');
+  if (!isHost) enterGuest();
   updateUI();
-  setTimeout(enterRoom, 800 + Math.random() * 2500);
 }
-function claim(i) {
-  return new Promise(resolve => {
-    const p = new Peer(slotId(i));
-    let done = false;
-    p.on('open', id => {
-      if (done) return;
-      done = true;
-      peer = p; isHost = true; myId = id;
-      wirePeer();
-      toast('You are hosting the bar. Friends can join with the same link.', 4500);
-      resolve(true);
-    });
-    p.on('error', e => {
-      if (done) {
-        if (e.type === 'unavailable-id') { stepDown(p); return; }
-        if (['network', 'disconnected', 'socket-error', 'socket-closed'].includes(e.type)) { try { p.reconnect(); } catch (x) {} return; }
-        toast('Error: ' + e.type + ' ' + String(e.message || '').slice(0, 60), 6000);
-        return;
-      }
-      done = true;
-      try { p.destroy(); } catch (x) {}
-      resolve(false);
-    });
-  });
+function dropPeer(id) {
+  if (!conns.delete(id)) return;
+  if (isHost) { sendAll({ t: 'bye', from: id }, id); removeOther(id); }
+  updateUI();
 }
-function dropProbe() { if (probePeer) { try { probePeer.destroy(); } catch (x) {} probePeer = null; } }
-async function findRoom() {
-  toast('Looking for the bar... (v7)', 3000);
-  let stale0 = 0;
-  for (let round = 0; round < 10; round++) {
-    let r = await probe(0, 14000);
-    if (r === 'ok') return;
-    if (r === 'none') {
-      if (await claim(0)) { dropProbe(); return; }
-      continue;
-    }
-    toast('Connecting to the host...', 4000);
-    if (++stale0 < 2) continue;
-    for (let i = 1; i < SLOTS; i++) {
-      r = await probe(i, 8000);
-      if (r === 'ok') return;
-      if (r === 'none') {
-        if (await claim(i)) { dropProbe(); return; }
-        r = await probe(i, 8000);
-        if (r === 'ok') return;
-      }
-    }
+function members() {
+  const st = ch.presenceState(), arr = [];
+  for (const k in st) { const m = st[k] && st[k][0]; arr.push({ id: k, t: (m && +m.t) || 0 }); }
+  arr.sort((a, b) => (a.t - b.t) || (a.id < b.id ? -1 : 1));
+  return arr;
+}
+function syncMembers() {
+  if (!ch || !subscribed || !joinT) return;
+  const list = members();
+  if (!list.some(m => m.id === myId)) return;
+  const nh = list[0].id;
+  const ids = new Set(list.map(m => m.id));
+  if (nh !== hostId) {
+    const prev = hostId;
+    hostId = nh;
+    conns.clear();
+    for (const id of [...others.keys()]) removeOther(id, true);
+    leaveGuest();
+    isHost = nh === myId;
+    if (isHost) toast(prev ? 'You are the host now' : 'You are hosting the bar. Friends can join with the same link.', 4500);
+    else addPeer(nh);
   }
-  dropProbe();
-  toast('Could not reach the room. Try again in a minute.', 6000);
+  if (isHost) {
+    for (const id of ids) if (id !== myId && !conns.has(id)) addPeer(id);
+    for (const id of [...conns.keys()]) if (!ids.has(id)) dropPeer(id);
+  }
+  updateUI();
+}
+function onMsg(p) {
+  if (!p || p.to !== myId || !p.from) return;
+  if (!conns.has(p.from)) syncMembers();
+  const c = conns.get(p.from);
+  if (c) onData(c, p.d);
+}
+
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+async function trackMe() {
+  if (!joinT) {
+    await sleep(900);
+    let mx = 0;
+    try { for (const m of members()) mx = Math.max(mx, m.t); } catch (e) {}
+    joinT = Math.max(Date.now(), mx + 1);
+  }
+  try { await ch.track({ t: joinT }); } catch (e) {}
+  syncMembers();
 }
 async function enterRoom() {
-  if (entering || peer) return;
+  if (entering || ch) return;
   entering = true;
-  try { await loadPeerLib(); } catch (e) { toast('Multiplayer library failed to load'); entering = false; return; }
-  try { await findRoom(); } catch (e) { toast('Could not join: ' + (e && e.type || e)); }
+  try { await loadLib(); } catch (e) { toast('Multiplayer library failed to load'); entering = false; return; }
+  toast('Joining the bar... (' + VER + ')', 3000);
+  try {
+    sb = window.supabase.createClient(SB_URL, SB_KEY, {
+      auth: { persistSession: false, autoRefreshToken: false },
+      realtime: { params: { eventsPerSecond: 60 } }
+    });
+    ch = sb.channel(PREFIX + code, { config: { broadcast: { self: false }, presence: { key: myId } } });
+    ch.on('broadcast', { event: 'm' }, msg => onMsg(msg && msg.payload));
+    ch.on('presence', { event: 'sync' }, syncMembers);
+    ch.subscribe((status, err) => {
+      if (status === 'SUBSCRIBED') { subscribed = true; trackMe(); }
+      else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
+        subscribed = false;
+        toast('Connection problem: ' + status + (err && err.message ? ' ' + String(err.message).slice(0, 60) : '') + '. Retrying...', 6000);
+      } else if (status === 'CLOSED') subscribed = false;
+    });
+  } catch (e) {
+    toast('Could not join: ' + (e && e.message || e), 6000);
+    ch = null;
+  }
   entering = false;
 }
 
 async function invite() {
   try { sessionStorage.setItem('lcRoom', code); } catch (e) {}
-  if (!peer) enterRoom();
+  if (!ch) enterRoom();
   const link = location.origin + location.pathname + '?room=' + code;
   try {
     if (navigator.share) {
@@ -520,8 +478,10 @@ function init() {
     else if (e.code === 'KeyP') setTimeout(openProfile, 30);
   });
   document.addEventListener('visibilitychange', () => {
-    if (!document.hidden && peer && peer.disconnected) { try { peer.reconnect(); } catch (e) {} }
+    if (!document.hidden && ch && subscribed) syncMembers();
   });
+  addEventListener('pagehide', () => { try { if (ch) ch.untrack(); } catch (e) {} });
+  addEventListener('pageshow', e => { if (e.persisted && ch && subscribed) trackMe(); });
   const B = bar();
   if (B) B.onJuke = (i, on) => sendAll({ t: 'j', i, on: on ? 1 : 0 });
   if (wantRoom) enterRoom();
