@@ -289,13 +289,23 @@ function tick() {
   }
 }
 
-const R = THREE.WebGLRenderer.prototype;
-const origRender = R.render;
-R.render = function (scene, camera) {
-  if (!ctx && scene && scene.isScene && camera && camera.isPerspectiveCamera) {
-    ctx = { scene, camera };
-    try { init(); } catch (e) { console.warn('multiplayer init', e); }
+let sceneSeen = null;
+const SP = THREE.Scene.prototype, CP = THREE.PerspectiveCamera.prototype;
+const origSceneUpdate = SP.updateMatrixWorld;
+const origCamUpdate = CP.updateMatrixWorld;
+SP.updateMatrixWorld = function (force) {
+  if (!sceneSeen) sceneSeen = this;
+  return origSceneUpdate.call(this, force);
+};
+CP.updateMatrixWorld = function (force) {
+  const r = origCamUpdate.call(this, force);
+  if (!ctx) {
+    if (sceneSeen) {
+      ctx = { scene: sceneSeen, camera: this };
+      try { init(); } catch (e) { console.warn('multiplayer init', e); }
+    }
+  } else if (this === ctx.camera) {
+    try { tick(); } catch (e) { console.warn('multiplayer tick', e); }
   }
-  if (ctx && scene === ctx.scene) { try { tick(); } catch (e) { console.warn('multiplayer tick', e); } }
-  return origRender.call(this, scene, camera);
+  return r;
 };
