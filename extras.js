@@ -359,3 +359,5 @@ export function makeHeadphones(hint){
     resume(){let s=null;try{s=sessionStorage.getItem('hpIdx');}catch(e){}if(s!==null&&idx<0)play(Math.min(HP_TRACKS.length-1,Math.max(0,parseInt(s,10)||0)));}
   };
 }
+
+if(document.getElementById('bBeer')){import('./multiplayer.js').catch(e=>console.warn(e));}
