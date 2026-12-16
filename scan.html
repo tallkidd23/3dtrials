@@ -19,6 +19,8 @@
   #bReset{right:136px;bottom:calc(66px + env(safe-area-inset-bottom))}
   #bRun{right:136px;bottom:calc(130px + env(safe-area-inset-bottom))}
   #bMenu{right:16px;top:calc(16px + env(safe-area-inset-top));width:44px;height:44px}
+  #bBar{right:68px;top:calc(16px + env(safe-area-inset-top));width:44px;height:44px}
+  #backLink{color:#6aa8d8}
   #jBase,#jKnob{position:absolute;border-radius:50%;display:none;pointer-events:none}
   #jBase{width:110px;height:110px;border:2px solid #6aa8d866;background:#6aa8d81a}
   #jKnob{width:50px;height:50px;background:#6aa8d866}
@@ -46,6 +48,7 @@ window.addEventListener('unhandledrejection',function(ev){var e=document.getElem
 <div id="ui">
   <div id="jBase"></div><div id="jKnob"></div>
   <div class="btn" id="bMenu">II</div>
+  <div class="btn" id="bBar">BAR</div>
   <div class="btn" id="bUp">UP</div>
   <div class="btn" id="bDown">DOWN</div>
   <div class="btn" id="bPitch">TILT</div>
@@ -84,10 +87,15 @@ scene.add(splatGroup);
 
 let flipY=true;
 let pitchStep=0; // rotate in 90 deg steps around X
+try{
+  const saved=JSON.parse(localStorage.getItem('scanOrient')||'null');
+  if(saved){flipY=!!saved.flipY;pitchStep=(((saved.pitchStep|0)%4)+4)%4;}
+}catch(e){}
 
 function updateSplatTransform(){
   splatGroup.rotation.set(0,0,0);
   splatGroup.rotation.x = (pitchStep * Math.PI / 2) + (flipY ? Math.PI : 0);
+  try{localStorage.setItem('scanOrient',JSON.stringify({flipY:flipY,pitchStep:pitchStep}));}catch(e){}
   statusEl.textContent = 'Tilt: ' + (pitchStep * 90) + '° · Inverted: ' + (flipY ? 'Yes' : 'No');
   setTimeout(()=>{ if(statusEl.textContent.startsWith('Tilt:')) statusEl.textContent=''; }, 2500);
 }
@@ -110,11 +118,13 @@ const controls=new PointerLockControls(camera,document.body);
 const msg=document.getElementById('msg'),ui=document.getElementById('ui'),legend=document.getElementById('legend');
 let touchActive=false;
 
-msg.innerHTML=isTouch
-  ?'<b>Scan Walkthrough</b><br><br>Tap to enter<br>Left thumb: move · Right side: look<br>UP / DOWN: adjust height<br>TILT: cycle 90° · FLIP: invert floor<br>CENTER: reset to view object'
-  :'<b>Scan Walkthrough</b><br><br>Click to enter<br>WASD: move · Mouse: look · Shift: sprint<br>R / F: up & down · T: 90° tilt · O: flip floor<br>C: center view on object · Esc: pause';
+msg.innerHTML=(isTouch
+  ?'<b>Scan Walkthrough</b><br><br>Tap to enter<br>Left thumb: move · Right side: look<br>UP / DOWN: adjust height<br>TILT: cycle 90° · FLIP: invert floor<br>CENTER: reset to view object<br>BAR: back to the bar'
+  :'<b>Scan Walkthrough</b><br><br>Click to enter<br>WASD: move · Mouse: look · Shift: sprint<br>R / F: up & down · T: 90° tilt · O: flip floor<br>C: center view on object · B: back to bar · Esc: pause')
+  +'<br><br><a id="backLink" href="bar.html">&larr; Back to the bar</a>';
+document.getElementById('backLink').addEventListener('click',e=>e.stopPropagation());
 
-legend.textContent='WASD move · R/F height · T tilt 90° · O flip · C center · Esc pause';
+legend.textContent='WASD move · R/F height · T tilt 90° · O flip · C center · B bar · Esc pause';
 
 function startTouch(){
   touchActive=true;msg.style.display='none';ui.style.display='block';
@@ -138,6 +148,7 @@ addEventListener('keydown',e=>{
   if(e.code==='KeyO'&&!e.repeat){ flipY=!flipY; updateSplatTransform(); }
   if(e.code==='KeyT'&&!e.repeat){ pitchStep=(pitchStep+1)%4; updateSplatTransform(); }
   if(e.code==='KeyC'&&!e.repeat){ resetView(); }
+  if(e.code==='KeyB'&&!e.repeat){ location.href='bar.html'; }
 });
 addEventListener('keyup',e=>keys[e.code]=false);
 
@@ -193,6 +204,7 @@ document.getElementById('bFlip').addEventListener('touchstart',e=>{e.preventDefa
 document.getElementById('bReset').addEventListener('touchstart',e=>{e.preventDefault();resetView();},{passive:false});
 document.getElementById('bRun').addEventListener('touchstart',e=>{e.preventDefault();touchRun=!touchRun;e.currentTarget.style.background=touchRun?'#6aa8d888':'#0c1a2ab0';},{passive:false});
 document.getElementById('bMenu').addEventListener('touchstart',e=>{e.preventDefault();touchActive=false;ui.style.display='none';msg.style.display='flex';},{passive:false});
+document.getElementById('bBar').addEventListener('touchstart',e=>{e.preventDefault();location.href='bar.html';},{passive:false});
 
 const clock=new THREE.Clock();
 renderer.setAnimationLoop(()=>{
