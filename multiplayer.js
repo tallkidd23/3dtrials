@@ -354,6 +354,17 @@ function probe(i, ms) {
     t = setTimeout(() => finish('stale'), ms || 12000);
   });
 }
+function stepDown(p) {
+  toast('Another host has the bar. Joining them...', 4000);
+  try { p.destroy(); } catch (x) {}
+  if (peer === p) peer = null;
+  isHost = false;
+  conns.clear();
+  for (const id of [...others.keys()]) removeOther(id);
+  leaveGuest();
+  updateUI();
+  setTimeout(enterRoom, 800 + Math.random() * 2500);
+}
 function claim(i) {
   return new Promise(resolve => {
     const p = new Peer(slotId(i));
@@ -368,6 +379,7 @@ function claim(i) {
     });
     p.on('error', e => {
       if (done) {
+        if (e.type === 'unavailable-id') { stepDown(p); return; }
         if (['network', 'disconnected', 'socket-error', 'socket-closed'].includes(e.type)) { try { p.reconnect(); } catch (x) {} return; }
         toast('Error: ' + e.type + ' ' + String(e.message || '').slice(0, 60), 6000);
         return;
@@ -380,7 +392,7 @@ function claim(i) {
 }
 function dropProbe() { if (probePeer) { try { probePeer.destroy(); } catch (x) {} probePeer = null; } }
 async function findRoom() {
-  toast('Looking for the bar... (v6)', 3000);
+  toast('Looking for the bar... (v7)', 3000);
   let stale0 = 0;
   for (let round = 0; round < 10; round++) {
     let r = await probe(0, 14000);
