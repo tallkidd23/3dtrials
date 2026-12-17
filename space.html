@@ -38,6 +38,7 @@ import * as THREE from 'three';
 import {TrackballControls} from 'three/addons/controls/TrackballControls.js';
 
 const G=1;
+const START_DIST=6;
 const isTouch=matchMedia('(pointer:coarse)').matches;
 const MAXP=isTouch?15000:40000;
 const MAXB=60;
@@ -399,7 +400,7 @@ function toolHint(){
   if(tool==='follow')return 'FOLLOW: tap a body to keep the camera on it. Tap empty space to stop.';
   if(tool==='erase')return 'ERASE: tap a body or emitter to remove it.';
   if(placeMode==='depth'&&pending)return 'Marker parked. TAP to deploy it, or HOLD to '+(pending.next<0?'pull it closer':'push it back')+'. Pick another tool to cancel.';
-  const where=placeMode==='depth'?' (3D: HOLD to push it back, release, HOLD again to pull closer, TAP to deploy)':'';
+  const where=placeMode==='depth'?' (3D: HOLD and the object appears right in front of you, then pushes back. Release, HOLD again to pull closer, TAP to deploy)':'';
   if(tool==='galaxy')return 'GALAXY: tap to create one, drag to fling it.'+where;
   if(tool==='emitter')return 'EMITTER: tap to stream particles into orbit, drag to aim a jet.'+where;
   return tool.toUpperCase()+': tap to place in orbit, drag to aim and set speed.'+where;
@@ -433,7 +434,7 @@ function setPlace(m){
   if(m==='depth')depth=Math.max(3,camera.position.distanceTo(controls.target));
   bPlace.textContent=m==='flat'?'PLACE: FLAT':'PLACE: 3D';
   bPlace.classList.toggle('on',m==='depth');
-  flash(m==='flat'?'Placing on the flat orbital plane.':'3D placing: HOLD on empty space to push the marker back, release, HOLD again to pull it closer, then TAP to deploy.');
+  flash(m==='flat'?'Placing on the flat orbital plane.':'3D placing: HOLD on empty space and the object appears close to you, then pushes back. Release, HOLD again to pull closer, TAP to deploy.');
 }
 const bPlace=mkTop('PLACE: FLAT',()=>setPlace(placeMode==='flat'?'depth':'flat'));
 mkTop('DEPTH -',()=>{if(placeMode==='flat')setPlace('depth');depth=Math.max(2,depth*0.85);flash('Depth '+depth.toFixed(1));});
@@ -523,14 +524,31 @@ scene.add(guide);
 const ring=new THREE.Mesh(new THREE.RingGeometry(0.25,0.33,24),new THREE.MeshBasicMaterial({color:0xffb870,transparent:true,opacity:0.8,depthTest:false,side:THREE.DoubleSide}));
 ring.rotation.x=-Math.PI/2;ring.visible=false;ring.renderOrder=10;
 scene.add(ring);
-function hideAim(){arrow.visible=false;guide.visible=false;ring.visible=false;ring.scale.setScalar(1);}
+const preview=new THREE.Mesh(sphereGeo,new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:0.8,depthTest:false}));
+preview.visible=false;preview.renderOrder=8;
+scene.add(preview);
+function previewInfo(){
+  if(tool==='galaxy')return {r:6,c:0xbbaaff};
+  if(tool==='emitter')return {r:0.3,c:0x66e0ff};
+  const k=KINDS[tool];
+  if(!k)return {r:0.3,c:0xffffff};
+  const type=classify(k.m,!!k.bh);
+  const c=type==='star'?starColor(k.m):type==='bh'?0x444466:type==='giant'?0xd9b38c:type==='planet'?0x3b7bd1:0x8a8070;
+  return {r:radiusFor(type,k.m),c};
+}
+function hideAim(){arrow.visible=false;guide.visible=false;ring.visible=false;preview.visible=false;ring.scale.setScalar(1);}
 function clearPending(){pending=null;hideAim();}
 function updateMarker(S,pulse){
   const dist=camera.position.distanceTo(S);
   ring.visible=true;
   ring.position.copy(S);
   ring.quaternion.copy(camera.quaternion);
-  ring.scale.setScalar(Math.max(0.3,dist*0.045)/0.3*(pulse?1+0.15*Math.sin(performance.now()*0.012):1));
+  ring.scale.setScalar(Math.max(0.3,dist*0.03)/0.3*(pulse?1+0.15*Math.sin(performance.now()*0.012):1));
+  const pi=previewInfo();
+  preview.visible=true;
+  preview.position.copy(S);
+  preview.scale.setScalar(pi.r);
+  preview.material.color.setHex(pi.c);
   const d=dominantAt(S.x,S.y,S.z);
   let msg='distance '+dist.toFixed(0);
   if(d){
@@ -567,7 +585,9 @@ el.addEventListener('pointerdown',e=>{
         if(ptr&&!ptr.drag&&ptr.S){
           ptr.held=true;ptr.hy=ptr.ly;
           const v=ptr.S.clone().sub(camera.position);
-          ptr.t=v.length();ptr.dv=v.normalize();
+          const len=v.length();
+          ptr.dv=v.normalize();
+          ptr.t=usePend?len:START_DIST;
         }
       },320);
     }
@@ -636,8 +656,9 @@ function loop(){
   requestAnimationFrame(loop);
   const real=Math.min(0.05,clock.getDelta());
   if(ptr&&ptr.held&&ptr.dv){
-    const rate=ptr.t*ptr.sign*Math.max(0.05,0.5+(ptr.hy-ptr.ly)/110);
-    ptr.t=Math.min(600,Math.max(2,ptr.t+rate*real));
+    const mult=Math.max(0.1,1+(ptr.hy-ptr.ly)/110);
+    const rate=ptr.sign*Math.max(8,ptr.t*0.8)*mult;
+    ptr.t=Math.min(600,Math.max(1.5,ptr.t+rate*real));
     ptr.S=camera.position.clone().addScaledVector(ptr.dv,ptr.t);
     const m=updateMarker(ptr.S,true);
     setHint((ptr.sign>0?'Pushing back':'Pulling closer')+' - '+m+'. Slide finger up to go faster. Release to park it.');
