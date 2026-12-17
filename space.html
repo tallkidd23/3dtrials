@@ -35,7 +35,7 @@ window.onerror=function(msg,src,line,col){var e=document.getElementById('err');i
 <div id="bot"><div class="row" id="pal"></div></div>
 <script type="module">
 import * as THREE from 'three';
-import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+import {TrackballControls} from 'three/addons/controls/TrackballControls.js';
 
 const G=1;
 const isTouch=matchMedia('(pointer:coarse)').matches;
@@ -51,11 +51,14 @@ const scene=new THREE.Scene();
 scene.background=new THREE.Color(0x000000);
 const camera=new THREE.PerspectiveCamera(60,innerWidth/innerHeight,0.05,3000);
 camera.position.set(0,26,36);
-const controls=new OrbitControls(camera,el);
-controls.enableDamping=true;
+const controls=new TrackballControls(camera,el);
+controls.rotateSpeed=3;
+controls.zoomSpeed=1.2;
+controls.panSpeed=0.8;
+controls.staticMoving=false;
+controls.dynamicDampingFactor=0.12;
 controls.minDistance=2;
 controls.maxDistance=400;
-controls.touches={ONE:THREE.TOUCH.ROTATE,TWO:THREE.TOUCH.DOLLY_PAN};
 controls.enabled=false;
 
 scene.add(new THREE.AmbientLight(0xffffff,0.02));
@@ -385,7 +388,7 @@ const TOOLS=[
   {k:'erase',e:'\u{1F9F9}',n:'Erase'}
 ];
 function toolHint(){
-  if(mode==='cam')return 'CAMERA: drag to orbit, pinch to zoom. Pick a tool below to place things again.';
+  if(mode==='cam')return 'FREE CAMERA: drag to spin any direction (even upside down), pinch to zoom, two fingers to pan. Pick a tool to place things again.';
   if(tool==='follow')return 'FOLLOW: tap a body to keep the camera on it. Tap empty space to stop.';
   if(tool==='erase')return 'ERASE: tap a body or emitter to remove it.';
   if(tool==='galaxy')return 'GALAXY: tap to create one, drag to fling it.';
@@ -531,6 +534,7 @@ el.addEventListener('pointercancel',()=>{ptr=null;hideAim();});
 addEventListener('resize',()=>{
   camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();
   renderer.setSize(innerWidth,innerHeight);
+  controls.handleResize();
 });
 
 const clock=new THREE.Clock();
