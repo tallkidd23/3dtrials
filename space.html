@@ -398,7 +398,7 @@ function toolHint(){
   if(mode==='cam')return 'FREE CAMERA: drag to spin any direction (even upside down), pinch to zoom, two fingers to pan. Pick a tool to place things again.';
   if(tool==='follow')return 'FOLLOW: tap a body to keep the camera on it. Tap empty space to stop.';
   if(tool==='erase')return 'ERASE: tap a body or emitter to remove it.';
-  const where=placeMode==='depth'?' (3D, depth '+depth.toFixed(0)+')':'';
+  const where=placeMode==='depth'?' (3D: press and HOLD to push it deeper, depth '+depth.toFixed(0)+')':'';
   if(tool==='galaxy')return 'GALAXY: tap to create one, drag to fling it.'+where;
   if(tool==='emitter')return 'EMITTER: tap to stream particles into orbit, drag to aim a jet.'+where;
   return tool.toUpperCase()+': tap to place in orbit, drag to aim and set speed.'+where;
@@ -431,7 +431,7 @@ function setPlace(m){
   if(m==='depth')depth=Math.max(3,camera.position.distanceTo(controls.target));
   bPlace.textContent=m==='flat'?'PLACE: FLAT':'PLACE: 3D';
   bPlace.classList.toggle('on',m==='depth');
-  flash(m==='flat'?'Placing on the flat orbital plane.':'3D placing: taps land on a plane facing you, depth '+depth.toFixed(0)+'. Use DEPTH - and + to move it nearer or farther.');
+  flash(m==='flat'?'Placing on the flat orbital plane.':'3D placing: press and HOLD on empty space to push it deeper, then release to place. DEPTH - and + also work.');
 }
 const bPlace=mkTop('PLACE: FLAT',()=>setPlace(placeMode==='flat'?'depth':'flat'));
 mkTop('DEPTH -',()=>{if(placeMode==='flat')setPlace('depth');depth=Math.max(2,depth*0.85);flash('Depth '+depth.toFixed(1));});
@@ -470,12 +470,12 @@ function setRay(e){
   ndc.set(((e.clientX-r.left)/r.width)*2-1,-((e.clientY-r.top)/r.height)*2+1);
   ray.setFromCamera(ndc,camera);
 }
-function planePoint(e){
+function planePoint(e,dOv){
   setRay(e);
   let p;
   if(placeMode==='depth'){
     camera.getWorldDirection(fwdV);
-    p0V.copy(camera.position).addScaledVector(fwdV,depth);
+    p0V.copy(camera.position).addScaledVector(fwdV,dOv||depth);
     depthPlane.setFromNormalAndCoplanarPoint(fwdV,p0V);
     p=ray.ray.intersectPlane(depthPlane,tmpP);
     if(!p||p.length()>1500)return null;
@@ -484,6 +484,14 @@ function planePoint(e){
     if(!p||Math.abs(p.x)>400||Math.abs(p.z)>400)return null;
   }
   return p.clone();
+}
+function faceQ(){
+  if(placeMode==='depth'&&tool==='galaxy'){
+    const f=new THREE.Vector3();
+    camera.getWorldDirection(f);
+    return new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0,1,0),f.negate());
+  }
+  return null;
 }
 function pickAt(e){
   const r=el.getBoundingClientRect(),v=new THREE.Vector3();
@@ -504,28 +512,43 @@ const arrowGeo=new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(),new
 const arrow=new THREE.Line(arrowGeo,new THREE.LineBasicMaterial({color:0xffb870,depthTest:false,transparent:true}));
 arrow.visible=false;arrow.frustumCulled=false;arrow.renderOrder=10;
 scene.add(arrow);
+const guideGeo=new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(),new THREE.Vector3()]);
+const guide=new THREE.Line(guideGeo,new THREE.LineBasicMaterial({color:0x66e0ff,depthTest:false,transparent:true,opacity:0.75}));
+guide.visible=false;guide.frustumCulled=false;guide.renderOrder=9;
+scene.add(guide);
 const ring=new THREE.Mesh(new THREE.RingGeometry(0.25,0.33,24),new THREE.MeshBasicMaterial({color:0xffb870,transparent:true,opacity:0.8,depthTest:false,side:THREE.DoubleSide}));
 ring.rotation.x=-Math.PI/2;ring.visible=false;ring.renderOrder=10;
 scene.add(ring);
-function hideAim(){arrow.visible=false;ring.visible=false;}
+function hideAim(){arrow.visible=false;guide.visible=false;ring.visible=false;ring.scale.setScalar(1);}
 
 let ptr=null;
 el.addEventListener('pointerdown',e=>{
   if(mode!=='place')return;
-  if(ptr){ptr=null;hideAim();return;}
+  if(ptr){clearTimeout(ptr.timer);ptr=null;hideAim();return;}
   const S=(tool==='erase'||tool==='follow')?null:planePoint(e);
-  ptr={id:e.pointerId,px:e.clientX,py:e.clientY,S,C:null,drag:false};
+  ptr={id:e.pointerId,px:e.clientX,py:e.clientY,ly:e.clientY,hy:e.clientY,S,C:null,drag:false,held:false,timer:0,pd:depth};
   if(S){
+    ring.scale.setScalar(1);
     ring.position.copy(S);
     if(placeMode==='depth')ring.quaternion.copy(camera.quaternion);
     else ring.rotation.set(-Math.PI/2,0,0);
     ring.visible=true;
+    if(placeMode==='depth'){
+      ptr.timer=setTimeout(()=>{
+        if(ptr&&!ptr.drag){
+          ptr.held=true;ptr.hy=ptr.ly;
+          setHint('Pushing deeper... slide finger UP to push faster, DOWN to pull back. Release to place.');
+        }
+      },320);
+    }
   }
   try{el.setPointerCapture(e.pointerId);}catch(x){}
 });
 el.addEventListener('pointermove',e=>{
   if(!ptr||e.pointerId!==ptr.id)return;
-  if(!ptr.drag&&Math.hypot(e.clientX-ptr.px,e.clientY-ptr.py)>12)ptr.drag=true;
+  ptr.ly=e.clientY;
+  if(ptr.held)return;
+  if(!ptr.drag&&Math.hypot(e.clientX-ptr.px,e.clientY-ptr.py)>12){ptr.drag=true;clearTimeout(ptr.timer);}
   if(ptr.drag&&ptr.S){
     const c=planePoint(e);
     if(c){
@@ -539,7 +562,7 @@ el.addEventListener('pointermove',e=>{
 });
 el.addEventListener('pointerup',e=>{
   if(!ptr||e.pointerId!==ptr.id)return;
-  const p=ptr;ptr=null;hideAim();
+  const p=ptr;ptr=null;clearTimeout(p.timer);hideAim();
   showHint();
   if(tool==='erase'){
     const hit=pickAt(e);
@@ -553,22 +576,22 @@ el.addEventListener('pointerup',e=>{
     return;
   }
   if(!p.S)return;
+  if(p.held){
+    depth=p.pd;
+    place(tool,p.S,null,faceQ());
+    showHint();
+    return;
+  }
   let vel=null;
   if(p.drag&&p.C){
     const d=new THREE.Vector3().subVectors(p.C,p.S).multiplyScalar(0.8);
     if(d.length()>40)d.setLength(40);
     vel=[d.x,d.y,d.z];
   }
-  let q=null;
-  if(placeMode==='depth'&&tool==='galaxy'){
-    const f=new THREE.Vector3();
-    camera.getWorldDirection(f);
-    q=new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0,1,0),f.negate());
-  }
-  place(tool,p.S,vel,q);
+  place(tool,p.S,vel,faceQ());
   showHint();
 });
-el.addEventListener('pointercancel',()=>{ptr=null;hideAim();});
+el.addEventListener('pointercancel',()=>{if(ptr)clearTimeout(ptr.timer);ptr=null;hideAim();});
 
 addEventListener('resize',()=>{
   camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();
@@ -581,6 +604,26 @@ let statT=0;
 function loop(){
   requestAnimationFrame(loop);
   const real=Math.min(0.05,clock.getDelta());
+  if(ptr&&ptr.held){
+    const rate=ptr.pd*(0.35+(ptr.hy-ptr.ly)/110);
+    ptr.pd=Math.min(600,Math.max(2,ptr.pd+rate*real));
+    const S=planePoint({clientX:ptr.px,clientY:ptr.py},ptr.pd);
+    if(S){
+      ptr.S=S;
+      ring.position.copy(S);
+      ring.quaternion.copy(camera.quaternion);
+      ring.scale.setScalar(Math.max(0.3,ptr.pd*0.045)/0.3*(1+0.15*Math.sin(performance.now()*0.012)));
+      const d=dominantAt(S.x,S.y,S.z);
+      let msg='Depth '+ptr.pd.toFixed(0);
+      if(d){
+        const a=guideGeo.attributes.position;
+        a.setXYZ(0,S.x,S.y,S.z);a.setXYZ(1,d.b.x,d.b.y,d.b.z);a.needsUpdate=true;
+        guide.visible=true;
+        msg+='  |  '+Math.hypot(S.x-d.b.x,S.y-d.b.y,S.z-d.b.z).toFixed(1)+' from the '+d.b.type;
+      }else guide.visible=false;
+      setHint(msg+'. Release to place.');
+    }
+  }
   if(!paused){
     const dt=Math.min(real*SPEEDS[speedIdx],0.19);
     for(const e of emitters){
