@@ -1,0 +1,589 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>Space Sandbox - Last Call Bar Tapper</title>
+<style>
+  html,body{margin:0;height:100%;overflow:hidden;background:#000;font-family:monospace;touch-action:none;-webkit-user-select:none;user-select:none}
+  canvas{display:block;touch-action:none}
+  #err{position:fixed;top:10px;left:10px;right:10px;background:#f00c;color:#fff;padding:10px;font-size:12px;z-index:99;display:none;word-break:break-all}
+  .b{display:flex;align-items:center;justify-content:center;border:2px solid #4a6fb599;background:#05080fd9;color:#9fc5ff;border-radius:22px;font-size:12px;padding:0 12px;height:40px;min-width:44px;touch-action:manipulation;cursor:pointer;flex:0 0 auto}
+  .b.on{background:#4a8fe8;color:#02060f}
+  #topbar{position:fixed;left:10px;right:10px;top:calc(10px + env(safe-area-inset-top));z-index:5}
+  #hint{position:fixed;left:50%;transform:translateX(-50%);top:calc(60px + env(safe-area-inset-top));max-width:86vw;background:#05080fcc;color:#9fc5ff;border:1px solid #4a6fb588;border-radius:10px;padding:6px 12px;font-size:12px;z-index:5;text-align:center;pointer-events:none}
+  #stat{position:fixed;right:10px;bottom:calc(84px + env(safe-area-inset-bottom));color:#6f8fc0;font-size:11px;z-index:5;pointer-events:none}
+  #bot{position:fixed;left:0;right:0;bottom:0;padding:8px 8px calc(8px + env(safe-area-inset-bottom));z-index:5}
+  .row{display:flex;gap:6px;overflow-x:auto;-webkit-overflow-scrolling:touch;touch-action:pan-x;scrollbar-width:none}
+  .row::-webkit-scrollbar{display:none}
+  .pal{flex:0 0 auto;width:62px;height:58px;border:2px solid #4a6fb599;background:#05080fd9;color:#9fc5ff;border-radius:12px;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:10px;touch-action:manipulation;cursor:pointer}
+  .pal span{font-size:22px;line-height:26px}
+  .pal.on{background:#4a8fe8;color:#02060f}
+</style>
+<script>
+window.onerror=function(msg,src,line,col){var e=document.getElementById('err');if(e){e.style.display='block';e.textContent='Error: '+msg+' ('+line+':'+col+')';}};
+</script>
+<script type="importmap">
+{"imports":{"three":"https://unpkg.com/three@0.160.0/build/three.module.js","three/addons/":"https://unpkg.com/three@0.160.0/examples/jsm/"}}
+</script>
+</head>
+<body>
+<div id="err"></div>
+<div id="topbar"><div class="row" id="top"></div></div>
+<div id="hint"></div>
+<div id="stat"></div>
+<div id="bot"><div class="row" id="pal"></div></div>
+<script type="module">
+import * as THREE from 'three';
+import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+
+const G=1;
+const isTouch=matchMedia('(pointer:coarse)').matches;
+const MAXP=isTouch?15000:40000;
+const MAXB=60;
+
+const renderer=new THREE.WebGLRenderer({antialias:!isTouch});
+renderer.setSize(innerWidth,innerHeight);
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+document.body.appendChild(renderer.domElement);
+const el=renderer.domElement;
+const scene=new THREE.Scene();
+scene.background=new THREE.Color(0x000000);
+const camera=new THREE.PerspectiveCamera(60,innerWidth/innerHeight,0.05,3000);
+camera.position.set(0,26,36);
+const controls=new OrbitControls(camera,el);
+controls.enableDamping=true;
+controls.minDistance=2;
+controls.maxDistance=400;
+controls.touches={ONE:THREE.TOUCH.ROTATE,TWO:THREE.TOUCH.DOLLY_PAN};
+controls.enabled=false;
+
+scene.add(new THREE.AmbientLight(0xffffff,0.02));
+const lights=[0,1,2].map(()=>{const l=new THREE.PointLight(0xffffff,0,0,1);scene.add(l);return l;});
+
+function radTex(stops){
+  const c=document.createElement('canvas');c.width=c.height=128;
+  const x=c.getContext('2d');
+  const g=x.createRadialGradient(64,64,0,64,64,64);
+  stops.forEach(s=>g.addColorStop(s[0],s[1]));
+  x.fillStyle=g;x.fillRect(0,0,128,128);
+  const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;
+  return t;
+}
+const glowTex=radTex([[0,'rgba(255,255,255,1)'],[0.25,'rgba(255,255,255,0.55)'],[1,'rgba(255,255,255,0)']]);
+const diskTex=radTex([[0,'rgba(0,0,0,0)'],[0.3,'rgba(0,0,0,0)'],[0.33,'rgba(255,245,210,1)'],[0.5,'rgba(255,150,70,0.8)'],[0.75,'rgba(255,60,160,0.35)'],[1,'rgba(0,0,0,0)']]);
+function bandTex(cols){
+  const c=document.createElement('canvas');c.width=8;c.height=64;
+  const x=c.getContext('2d');
+  for(let y=0;y<64;y++){
+    const i=Math.floor((Math.sin(y*0.45)+Math.sin(y*0.17+1)+2)/4*cols.length)%cols.length;
+    x.fillStyle=cols[i];x.fillRect(0,y,8,1);
+  }
+  const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;
+  return t;
+}
+const BANDS=[
+  bandTex(['#c9a27a','#a9784f','#e0c9a0','#8c5f3f']),
+  bandTex(['#9fc3d8','#6e9bb8','#cfe3ee','#5a86a3']),
+  bandTex(['#d9b38c','#b5835a','#efd9b5','#9a6a46'])
+];
+const PLANET_COLS=[0x3b7bd1,0xc9553a,0x6fae5a,0xd8c27a,0x8a6fc9,0x5ac2c2];
+
+const palette=[[40,60,150],[50,130,230],[80,225,240],[255,180,70],[255,90,170],[255,255,255]];
+const lut=new Float32Array(256*3);
+for(let i=0;i<256;i++){
+  const p=i/255*(palette.length-1),a=Math.min(palette.length-2,Math.floor(p)),f=p-a;
+  for(let c=0;c<3;c++)lut[i*3+c]=(palette[a][c]+(palette[a+1][c]-palette[a][c])*f)/255;
+}
+
+const pos=new Float32Array(MAXP*3),vel=new Float32Array(MAXP*3),col=new Float32Array(MAXP*3);
+const pGeo=new THREE.BufferGeometry();
+pGeo.setAttribute('position',new THREE.BufferAttribute(pos,3).setUsage(THREE.DynamicDrawUsage));
+pGeo.setAttribute('color',new THREE.BufferAttribute(col,3).setUsage(THREE.DynamicDrawUsage));
+pGeo.setDrawRange(0,0);
+const points=new THREE.Points(pGeo,new THREE.PointsMaterial({size:0.2,map:glowTex,vertexColors:true,transparent:true,blending:THREE.AdditiveBlending,depthWrite:false,sizeAttenuation:true}));
+points.frustumCulled=false;
+scene.add(points);
+let count=0,wrapIdx=0;
+function addParticle(x,y,z,vx,vy,vz){
+  let i;
+  if(count<MAXP){i=count++;}else{i=wrapIdx;wrapIdx=(wrapIdx+1)%MAXP;}
+  const k=i*3;
+  pos[k]=x;pos[k+1]=y;pos[k+2]=z;vel[k]=vx;vel[k+1]=vy;vel[k+2]=vz;
+}
+
+const bodies=[],emitters=[];
+const KINDS={
+  comet:{m:0.002,orbit:0.55,n:'Comet'},
+  asteroid:{m:0.01,orbit:1,n:'Asteroid'},
+  planet:{m:0.5,orbit:1,n:'Planet'},
+  giant:{m:5,orbit:1,n:'Gas giant'},
+  star:{m:100,orbit:1,n:'Star'},
+  bigstar:{m:400,orbit:1,n:'Big star'},
+  bh:{m:900,orbit:1,bh:true,n:'Black hole'}
+};
+function classify(m,bh){return bh?'bh':m<0.05?'ast':m<2?'planet':m<25?'giant':'star';}
+function radiusFor(type,m){
+  if(type==='ast')return Math.min(0.14,Math.max(0.03,0.07*Math.cbrt(m/0.01)));
+  if(type==='planet')return 0.2*Math.cbrt(m/0.5);
+  if(type==='giant')return 0.5*Math.cbrt(m/5);
+  if(type==='star')return 0.7*Math.pow(m/100,0.35);
+  return 0.35*Math.cbrt(m/900)+0.15;
+}
+function starColor(m){return m<60?0xff9a55:m<150?0xffd98a:m<350?0xfff4e0:0xa8c8ff;}
+
+const sphereGeo=new THREE.SphereGeometry(1,20,14);
+const astGeo=new THREE.IcosahedronGeometry(1,0);
+const diskGeo=new THREE.RingGeometry(1.6,5,48);
+const TRAIL_N=200;
+
+function makeVisual(b){
+  if(b.mesh){scene.remove(b.mesh);b.mesh.traverse(o=>{if(o.material)o.material.dispose();});}
+  let m;
+  if(b.type==='ast'){
+    m=new THREE.Mesh(astGeo,new THREE.MeshStandardMaterial({color:0x8a8070,flatShading:true,roughness:1,emissive:0x151311}));
+  }else if(b.type==='planet'){
+    m=new THREE.Mesh(sphereGeo,new THREE.MeshStandardMaterial({color:b.col,roughness:0.9,emissive:new THREE.Color(b.col).multiplyScalar(0.08)}));
+  }else if(b.type==='giant'){
+    m=new THREE.Mesh(sphereGeo,new THREE.MeshStandardMaterial({map:BANDS[b.band%3],roughness:0.8,emissive:0x1a1208}));
+  }else if(b.type==='star'){
+    m=new THREE.Group();
+    const c=starColor(b.m);
+    m.add(new THREE.Mesh(sphereGeo,new THREE.MeshBasicMaterial({color:c})));
+    const s=new THREE.Sprite(new THREE.SpriteMaterial({map:glowTex,color:c,blending:THREE.AdditiveBlending,depthWrite:false,transparent:true}));
+    s.scale.setScalar(8);
+    m.add(s);
+  }else{
+    m=new THREE.Group();
+    m.add(new THREE.Mesh(sphereGeo,new THREE.MeshBasicMaterial({color:0x000000})));
+    const d=new THREE.Mesh(diskGeo,new THREE.MeshBasicMaterial({map:diskTex,transparent:true,blending:THREE.AdditiveBlending,depthWrite:false,side:THREE.DoubleSide}));
+    d.rotation.x=-Math.PI/2+0.3;
+    m.add(d);
+    const s=new THREE.Sprite(new THREE.SpriteMaterial({map:glowTex,color:0xff8a50,blending:THREE.AdditiveBlending,depthWrite:false,transparent:true}));
+    s.scale.setScalar(5);
+    m.add(s);
+  }
+  m.scale.setScalar(b.r);
+  m.position.set(b.x,b.y,b.z);
+  scene.add(m);
+  b.mesh=m;
+}
+function trailColor(b){
+  if(b.type==='star')return new THREE.Color(starColor(b.m));
+  if(b.type==='bh')return new THREE.Color(0xff8a50);
+  if(b.type==='planet')return new THREE.Color(b.col);
+  if(b.type==='giant')return new THREE.Color(0xd9b38c);
+  return new THREE.Color(0x9fd4ff);
+}
+function makeTrail(b){
+  const p=new Float32Array(TRAIL_N*3),c=new Float32Array(TRAIL_N*3);
+  const tc=trailColor(b);
+  for(let i=0;i<TRAIL_N;i++){
+    p[i*3]=b.x;p[i*3+1]=b.y;p[i*3+2]=b.z;
+    const f=Math.pow(i/(TRAIL_N-1),2);
+    c[i*3]=tc.r*f;c[i*3+1]=tc.g*f;c[i*3+2]=tc.b*f;
+  }
+  const g=new THREE.BufferGeometry();
+  g.setAttribute('position',new THREE.BufferAttribute(p,3).setUsage(THREE.DynamicDrawUsage));
+  g.setAttribute('color',new THREE.BufferAttribute(c,3));
+  const l=new THREE.Line(g,new THREE.LineBasicMaterial({vertexColors:true,transparent:true,blending:THREE.AdditiveBlending,depthWrite:false}));
+  l.frustumCulled=false;
+  l.visible=trailsOn;
+  scene.add(l);
+  b.trail=l;b.tp=p;
+}
+let trailsOn=true,paused=false,speedIdx=1,followBody=null;
+const SPEEDS=[0.25,1,3,8];
+
+function addBody(kind,x,y,z,vx,vy,vz){
+  if(bodies.length>=MAXB){flash('Too many bodies. Erase some first.');return null;}
+  const k=KINDS[kind];
+  const type=classify(k.m,!!k.bh);
+  const b={x,y,z,vx,vy,vz,ax:0,ay:0,az:0,m:k.m,bh:!!k.bh,type,r:radiusFor(type,k.m),col:PLANET_COLS[Math.floor(Math.random()*PLANET_COLS.length)],band:Math.floor(Math.random()*3),mesh:null,trail:null,tp:null};
+  makeVisual(b);makeTrail(b);
+  bodies.push(b);
+  return b;
+}
+function removeBody(b){
+  const i=bodies.indexOf(b);if(i>=0)bodies.splice(i,1);
+  if(b.mesh){scene.remove(b.mesh);b.mesh.traverse(o=>{if(o.material)o.material.dispose();});}
+  if(b.trail){scene.remove(b.trail);b.trail.geometry.dispose();b.trail.material.dispose();}
+  if(followBody===b)followBody=null;
+}
+function mergeBodies(a,b){
+  const m=a.m+b.m,h=a.m>=b.m?a:b,oldType=a.type;
+  a.x=(a.x*a.m+b.x*b.m)/m;a.y=(a.y*a.m+b.y*b.m)/m;a.z=(a.z*a.m+b.z*b.m)/m;
+  a.vx=(a.vx*a.m+b.vx*b.m)/m;a.vy=(a.vy*a.m+b.vy*b.m)/m;a.vz=(a.vz*a.m+b.vz*b.m)/m;
+  a.bh=a.bh||b.bh;a.m=m;a.col=h.col;a.band=h.band;
+  a.type=classify(m,a.bh);a.r=radiusFor(a.type,m);
+  makeVisual(a);
+  removeBody(b);
+  if(a.type==='star'&&oldType!=='star')flash('A star is born!');
+  else if(a.type==='bh')flash('The black hole feeds.');
+  else if(a.type!==oldType)flash('Bodies merged into a '+a.type+'.');
+}
+function mergeCheck(){
+  for(let i=0;i<bodies.length;i++){
+    for(let j=i+1;j<bodies.length;j++){
+      const a=bodies[i],b=bodies[j];
+      if(Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z)<(a.r+b.r)*0.7){mergeBodies(a,b);return mergeCheck();}
+    }
+  }
+}
+
+function dominantAt(x,y,z){
+  let best=null,ma=0;
+  for(const b of bodies){
+    if(b.m<0.5)continue;
+    const dx=b.x-x,dy=b.y-y,dz=b.z-z,a=b.m/(dx*dx+dy*dy+dz*dz+0.05);
+    if(a>ma){ma=a;best=b;}
+  }
+  if(!best)return null;
+  const rx=x-best.x,rz=z-best.z,rr=Math.hypot(rx,rz);
+  if(rr<best.r*1.5||rr<0.01)return null;
+  const v=Math.sqrt(G*best.m*rr*rr/Math.pow(rr*rr+0.05,1.5));
+  return {b:best,v,tx:-rz/rr,tz:rx/rr};
+}
+
+function spawnGalaxy(S,vel){
+  const core=addBody('bh',S.x,S.y,S.z,vel[0],vel[1],vel[2]);
+  if(!core)return;
+  core.m=300;core.r=radiusFor('bh',300);makeVisual(core);
+  const M=300,N=isTouch?4000:9000;
+  for(let i=0;i<N;i++){
+    const u=Math.random(),r=1.2+13*Math.pow(u,1.4);
+    let th;
+    if(Math.random()<0.75){
+      th=(Math.random()<0.5?0:Math.PI)+r*0.35+(Math.random()+Math.random()+Math.random()-1.5)*0.45;
+    }else th=Math.random()*Math.PI*2;
+    const x=Math.cos(th)*r,z=Math.sin(th)*r;
+    const y=(Math.random()+Math.random()-1)*0.2*(1+r*0.05);
+    const vc=Math.sqrt(G*M*r*r/Math.pow(r*r+0.05,1.5))*(0.95+Math.random()*0.1);
+    addParticle(S.x+x,S.y+y,S.z+z,-Math.sin(th)*vc+vel[0]+(Math.random()-0.5)*0.1,vel[1]+(Math.random()-0.5)*0.05,Math.cos(th)*vc+vel[2]+(Math.random()-0.5)*0.1);
+  }
+  flash('A galaxy is born.');
+}
+const emitGeo=new THREE.OctahedronGeometry(0.2);
+function addEmitter(S,vel){
+  if(emitters.length>=20){flash('Too many emitters.');return;}
+  const e={x:S.x,y:S.y,z:S.z,vel:vel,acc:0,rate:60};
+  e.mesh=new THREE.Mesh(emitGeo,new THREE.MeshBasicMaterial({color:0x66e0ff,wireframe:true}));
+  e.mesh.position.set(e.x,e.y,e.z);
+  scene.add(e.mesh);
+  emitters.push(e);
+}
+function removeEmitter(e){
+  const i=emitters.indexOf(e);if(i>=0)emitters.splice(i,1);
+  scene.remove(e.mesh);e.mesh.material.dispose();
+}
+function emitOne(e){
+  let vx,vy,vz;
+  if(e.vel){
+    const s=Math.hypot(e.vel[0],e.vel[1],e.vel[2])*0.2+0.05;
+    vx=e.vel[0]+(Math.random()-0.5)*s;vy=e.vel[1]+(Math.random()-0.5)*s;vz=e.vel[2]+(Math.random()-0.5)*s;
+  }else{
+    const d=dominantAt(e.x,e.y,e.z);
+    if(d){
+      const k=0.85+Math.random()*0.3;
+      vx=d.tx*d.v*k+d.b.vx;vy=d.b.vy+(Math.random()-0.5)*0.15*d.v;vz=d.tz*d.v*k+d.b.vz;
+    }else{vx=(Math.random()-0.5)*0.6;vy=(Math.random()-0.5)*0.6;vz=(Math.random()-0.5)*0.6;}
+  }
+  addParticle(e.x+(Math.random()-0.5)*0.1,e.y+(Math.random()-0.5)*0.1,e.z+(Math.random()-0.5)*0.1,vx,vy,vz);
+}
+
+function place(tool,S,vel){
+  if(tool==='galaxy'){spawnGalaxy(S,vel||[0,0,0]);return;}
+  if(tool==='emitter'){addEmitter(S,vel);return;}
+  const k=KINDS[tool];
+  let v=vel;
+  if(!v){
+    const d=dominantAt(S.x,S.y,S.z);
+    v=d?[d.tx*d.v*k.orbit+d.b.vx,d.b.vy,d.tz*d.v*k.orbit+d.b.vz]:[0,0,0];
+  }
+  addBody(tool,S.x,S.y,S.z,v[0],v[1],v[2]);
+}
+
+const BX=new Float64Array(MAXB+4),BY=new Float64Array(MAXB+4),BZ=new Float64Array(MAXB+4),BM=new Float64Array(MAXB+4),BE=new Float64Array(MAXB+4),BA=new Float64Array(MAXB+4);
+function driftBodies(hh){
+  for(const b of bodies){b.x+=b.vx*hh;b.y+=b.vy*hh;b.z+=b.vz*hh;}
+}
+function kickBodies(h){
+  const n=bodies.length;
+  for(const b of bodies){b.ax=0;b.ay=0;b.az=0;}
+  for(let i=0;i<n;i++){
+    const a=bodies[i];
+    for(let j=i+1;j<n;j++){
+      const b=bodies[j];
+      const dx=b.x-a.x,dy=b.y-a.y,dz=b.z-a.z,r2=dx*dx+dy*dy+dz*dz+0.05,inv=G/(r2*Math.sqrt(r2));
+      const fa=b.m*inv,fb=a.m*inv;
+      a.ax+=dx*fa;a.ay+=dy*fa;a.az+=dz*fa;
+      b.ax-=dx*fb;b.ay-=dy*fb;b.az-=dz*fb;
+    }
+  }
+  for(const b of bodies){
+    b.vx+=b.ax*h;b.vy+=b.ay*h;b.vz+=b.az*h;
+    b.x+=b.vx*h*0.5;b.y+=b.vy*h*0.5;b.z+=b.vz*h*0.5;
+  }
+}
+function stepParticles(h){
+  const hh=h*0.5,nb=bodies.length;
+  for(let j=0;j<nb;j++){
+    const b=bodies[j];
+    BX[j]=b.x;BY[j]=b.y;BZ[j]=b.z;BM[j]=G*b.m;BE[j]=0.04+b.r*b.r*0.25;
+    BA[j]=b.type==='ast'?-1:(b.bh?(b.r*2)*(b.r*2):b.r*b.r);
+  }
+  let i=0;
+  while(i<count){
+    const k=i*3;
+    const x=pos[k]+vel[k]*hh,y=pos[k+1]+vel[k+1]*hh,z=pos[k+2]+vel[k+2]*hh;
+    let ax=0,ay=0,az=0,dead=(x*x+y*y+z*z>4e6);
+    if(!dead){
+      for(let j=0;j<nb;j++){
+        const dx=BX[j]-x,dy=BY[j]-y,dz=BZ[j]-z,d2=dx*dx+dy*dy+dz*dz;
+        if(d2<BA[j]){dead=true;break;}
+        const r2=d2+BE[j],inv=BM[j]/(r2*Math.sqrt(r2));
+        ax+=dx*inv;ay+=dy*inv;az+=dz*inv;
+      }
+    }
+    if(dead){
+      const l=(count-1)*3;
+      pos[k]=pos[l];pos[k+1]=pos[l+1];pos[k+2]=pos[l+2];
+      vel[k]=vel[l];vel[k+1]=vel[l+1];vel[k+2]=vel[l+2];
+      count--;
+      continue;
+    }
+    const vx=vel[k]+ax*h,vy=vel[k+1]+ay*h,vz=vel[k+2]+az*h;
+    vel[k]=vx;vel[k+1]=vy;vel[k+2]=vz;
+    pos[k]=x+vx*hh;pos[k+1]=y+vy*hh;pos[k+2]=z+vz*hh;
+    i++;
+  }
+}
+function physics(dt){
+  const n=Math.min(16,Math.max(1,Math.ceil(dt/0.008)));
+  const h=dt/n;
+  for(let s=0;s<n;s++){
+    driftBodies(h*0.5);
+    stepParticles(h);
+    kickBodies(h);
+    mergeCheck();
+  }
+}
+
+const hintEl=document.getElementById('hint'),statEl=document.getElementById('stat');
+let tool='star',mode='place',flashT=0;
+const TOOLS=[
+  {k:'comet',e:'\u2604',n:'Comet'},
+  {k:'asteroid',e:'\u{1FAA8}',n:'Asteroid'},
+  {k:'planet',e:'\u{1F30D}',n:'Planet'},
+  {k:'giant',e:'\u{1FA90}',n:'Giant'},
+  {k:'star',e:'\u2B50',n:'Star'},
+  {k:'bigstar',e:'\u{1F31F}',n:'Big star'},
+  {k:'bh',e:'\u26AB',n:'Black hole'},
+  {k:'galaxy',e:'\u{1F30C}',n:'Galaxy'},
+  {k:'emitter',e:'\u{1F300}',n:'Emitter'},
+  {k:'follow',e:'\u{1F3AF}',n:'Follow'},
+  {k:'erase',e:'\u{1F9F9}',n:'Erase'}
+];
+function toolHint(){
+  if(mode==='cam')return 'CAMERA: drag to orbit, pinch to zoom. Pick a tool below to place things again.';
+  if(tool==='follow')return 'FOLLOW: tap a body to keep the camera on it. Tap empty space to stop.';
+  if(tool==='erase')return 'ERASE: tap a body or emitter to remove it.';
+  if(tool==='galaxy')return 'GALAXY: tap to create one, drag to fling it.';
+  if(tool==='emitter')return 'EMITTER: tap to stream particles into orbit, drag to aim a jet.';
+  return tool.toUpperCase()+': tap to place in orbit, drag to aim and set speed.';
+}
+function setHint(t){hintEl.textContent=t;hintEl.style.display=t?'block':'none';}
+function showHint(){
+  if(!bodies.length&&!count&&!emitters.length&&mode==='place'&&tool!=='erase'&&tool!=='follow')setHint('Complete darkness. Tap to let there be light. Try STAR first.');
+  else setHint(toolHint());
+}
+function flash(m){setHint(m);clearTimeout(flashT);flashT=setTimeout(showHint,2400);}
+
+const topEl=document.getElementById('top'),palEl=document.getElementById('pal');
+function mkTop(label,fn){
+  const b=document.createElement('div');b.className='b';b.textContent=label;
+  b.addEventListener('click',()=>fn(b));topEl.appendChild(b);return b;
+}
+mkTop('BACK',()=>{
+  let same=false;
+  try{same=document.referrer&&new URL(document.referrer).origin===location.origin;}catch(e){}
+  if(same&&history.length>1)history.back();else location.href='bar.html';
+});
+const bCam=mkTop('CAM',()=>{
+  mode=mode==='cam'?'place':'cam';
+  controls.enabled=mode==='cam';
+  bCam.classList.toggle('on',mode==='cam');
+  markPal();showHint();
+});
+const bPause=mkTop('PAUSE',b=>{paused=!paused;b.textContent=paused?'PLAY':'PAUSE';b.classList.toggle('on',paused);});
+mkTop('SPEED x1',b=>{speedIdx=(speedIdx+1)%SPEEDS.length;b.textContent='SPEED x'+SPEEDS[speedIdx];});
+mkTop('TRAILS',b=>{trailsOn=!trailsOn;b.classList.toggle('on',trailsOn);bodies.forEach(x=>{x.trail.visible=trailsOn;});});
+mkTop('CLEAR',()=>{
+  if(!bodies.length&&!count&&!emitters.length)return;
+  if(!confirm('Return to complete darkness?'))return;
+  while(bodies.length)removeBody(bodies[0]);
+  while(emitters.length)removeEmitter(emitters[0]);
+  count=0;wrapIdx=0;followBody=null;
+  showHint();
+});
+document.querySelectorAll('#top .b')[4].classList.add('on');
+
+const palBtns={};
+TOOLS.forEach(t=>{
+  const b=document.createElement('div');b.className='pal';
+  b.innerHTML='<span>'+t.e+'</span>'+t.n;
+  b.addEventListener('click',()=>{
+    tool=t.k;mode='place';controls.enabled=false;
+    bCam.classList.remove('on');markPal();showHint();
+  });
+  palEl.appendChild(b);palBtns[t.k]=b;
+});
+function markPal(){for(const k in palBtns)palBtns[k].classList.toggle('on',mode==='place'&&k===tool);}
+markPal();
+
+const ray=new THREE.Raycaster(),ndc=new THREE.Vector2();
+const plane=new THREE.Plane(new THREE.Vector3(0,1,0),0),tmpP=new THREE.Vector3();
+function setRay(e){
+  const r=el.getBoundingClientRect();
+  ndc.set(((e.clientX-r.left)/r.width)*2-1,-((e.clientY-r.top)/r.height)*2+1);
+  ray.setFromCamera(ndc,camera);
+}
+function planePoint(e){
+  setRay(e);
+  const p=ray.ray.intersectPlane(plane,tmpP);
+  if(!p||Math.abs(p.x)>400||Math.abs(p.z)>400)return null;
+  return p.clone();
+}
+function pickAt(e){
+  const r=el.getBoundingClientRect(),v=new THREE.Vector3();
+  let best=null,bd=48;
+  const test=(o,kind)=>{
+    v.set(o.x,o.y,o.z).project(camera);
+    if(v.z>1)return;
+    const sx=(v.x*0.5+0.5)*r.width+r.left,sy=(-v.y*0.5+0.5)*r.height+r.top;
+    const d=Math.hypot(sx-e.clientX,sy-e.clientY);
+    if(d<bd){bd=d;best={kind,obj:o};}
+  };
+  bodies.forEach(b=>test(b,'b'));
+  emitters.forEach(x=>test(x,'e'));
+  return best;
+}
+
+const arrowGeo=new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(),new THREE.Vector3()]);
+const arrow=new THREE.Line(arrowGeo,new THREE.LineBasicMaterial({color:0xffb870,depthTest:false,transparent:true}));
+arrow.visible=false;arrow.frustumCulled=false;arrow.renderOrder=10;
+scene.add(arrow);
+const ring=new THREE.Mesh(new THREE.RingGeometry(0.25,0.33,24),new THREE.MeshBasicMaterial({color:0xffb870,transparent:true,opacity:0.8,depthTest:false,side:THREE.DoubleSide}));
+ring.rotation.x=-Math.PI/2;ring.visible=false;ring.renderOrder=10;
+scene.add(ring);
+function hideAim(){arrow.visible=false;ring.visible=false;}
+
+let ptr=null;
+el.addEventListener('pointerdown',e=>{
+  if(mode!=='place')return;
+  if(ptr){ptr=null;hideAim();return;}
+  const S=(tool==='erase'||tool==='follow')?null:planePoint(e);
+  ptr={id:e.pointerId,px:e.clientX,py:e.clientY,S,C:null,drag:false};
+  if(S){ring.position.copy(S);ring.visible=true;}
+  try{el.setPointerCapture(e.pointerId);}catch(x){}
+});
+el.addEventListener('pointermove',e=>{
+  if(!ptr||e.pointerId!==ptr.id)return;
+  if(!ptr.drag&&Math.hypot(e.clientX-ptr.px,e.clientY-ptr.py)>12)ptr.drag=true;
+  if(ptr.drag&&ptr.S){
+    const c=planePoint(e);
+    if(c){
+      ptr.C=c;
+      const a=arrowGeo.attributes.position;
+      a.setXYZ(0,ptr.S.x,ptr.S.y,ptr.S.z);a.setXYZ(1,c.x,c.y,c.z);a.needsUpdate=true;
+      arrow.visible=true;
+      setHint('Launch speed '+(Math.min(40,c.distanceTo(ptr.S)*0.8)).toFixed(1));
+    }
+  }
+});
+el.addEventListener('pointerup',e=>{
+  if(!ptr||e.pointerId!==ptr.id)return;
+  const p=ptr;ptr=null;hideAim();
+  showHint();
+  if(tool==='erase'){
+    const hit=pickAt(e);
+    if(hit){if(hit.kind==='b')removeBody(hit.obj);else removeEmitter(hit.obj);}
+    return;
+  }
+  if(tool==='follow'){
+    const hit=pickAt(e);
+    followBody=(hit&&hit.kind==='b')?hit.obj:null;
+    flash(followBody?'Following. Tap empty space to stop.':'Camera free.');
+    return;
+  }
+  if(!p.S)return;
+  let vel=null;
+  if(p.drag&&p.C){
+    const d=new THREE.Vector3().subVectors(p.C,p.S).multiplyScalar(0.8);
+    if(d.length()>40)d.setLength(40);
+    vel=[d.x,d.y,d.z];
+  }
+  place(tool,p.S,vel);
+  showHint();
+});
+el.addEventListener('pointercancel',()=>{ptr=null;hideAim();});
+
+addEventListener('resize',()=>{
+  camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth,innerHeight);
+});
+
+const clock=new THREE.Clock();
+let statT=0;
+function loop(){
+  requestAnimationFrame(loop);
+  const real=Math.min(0.05,clock.getDelta());
+  if(!paused){
+    const dt=Math.min(real*SPEEDS[speedIdx],0.19);
+    for(const e of emitters){
+      e.acc+=e.rate*dt;
+      let guard=0;
+      while(e.acc>=1&&guard<200){e.acc-=1;guard++;emitOne(e);}
+      if(e.acc>200)e.acc=0;
+    }
+    physics(dt);
+    for(const b of bodies){
+      if(trailsOn){
+        const t=b.tp;t.copyWithin(0,3);
+        const n=(TRAIL_N-1)*3;
+        t[n]=b.x;t[n+1]=b.y;t[n+2]=b.z;
+        b.trail.geometry.attributes.position.needsUpdate=true;
+      }
+    }
+  }
+  for(const b of bodies)b.mesh.position.set(b.x,b.y,b.z);
+  const stars=bodies.filter(b=>b.type==='star').sort((a,b)=>b.m-a.m);
+  for(let i=0;i<3;i++){
+    const l=lights[i],s=stars[i];
+    if(s){l.position.set(s.x,s.y,s.z);l.color.setHex(starColor(s.m));l.intensity=30;}
+    else l.intensity=0;
+  }
+  for(let i=0;i<count;i++){
+    const k=i*3;
+    const sp=Math.sqrt(vel[k]*vel[k]+vel[k+1]*vel[k+1]+vel[k+2]*vel[k+2]);
+    const t=Math.min(255,(sp*28)|0)*3;
+    col[k]=lut[t];col[k+1]=lut[t+1];col[k+2]=lut[t+2];
+  }
+  pGeo.attributes.position.needsUpdate=true;
+  pGeo.attributes.color.needsUpdate=true;
+  pGeo.setDrawRange(0,count);
+  if(followBody){
+    const old=controls.target.clone();
+    controls.target.lerp(new THREE.Vector3(followBody.x,followBody.y,followBody.z),0.15);
+    camera.position.add(controls.target.clone().sub(old));
+  }
+  controls.update();
+  statT+=real;
+  if(statT>0.3){statT=0;statEl.textContent='bodies '+bodies.length+'  particles '+count;}
+  renderer.render(scene,camera);
+}
+showHint();
+loop();
+</script>
+</body>
+</html>
