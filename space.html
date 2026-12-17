@@ -196,6 +196,7 @@ function makeTrail(b){
   b.trail=l;b.tp=p;
 }
 let trailsOn=true,paused=false,speedIdx=1,followBody=null;
+let placeMode='flat',depth=40;
 const SPEEDS=[0.25,1,3,8];
 
 function addBody(kind,x,y,z,vx,vy,vz){
@@ -242,17 +243,20 @@ function dominantAt(x,y,z){
     if(a>ma){ma=a;best=b;}
   }
   if(!best)return null;
-  const rx=x-best.x,rz=z-best.z,rr=Math.hypot(rx,rz);
+  const rx=x-best.x,ry=y-best.y,rz=z-best.z,rr=Math.sqrt(rx*rx+ry*ry+rz*rz);
   if(rr<best.r*1.5||rr<0.01)return null;
   const v=Math.sqrt(G*best.m*rr*rr/Math.pow(rr*rr+0.05,1.5));
-  return {b:best,v,tx:-rz/rr,tz:rx/rr};
+  const h=Math.hypot(rx,rz);
+  const tx=h>0.001?-rz/h:1,tz=h>0.001?rx/h:0;
+  return {b:best,v,tx,tz};
 }
 
-function spawnGalaxy(S,vel){
+function spawnGalaxy(S,vel,q){
   const core=addBody('bh',S.x,S.y,S.z,vel[0],vel[1],vel[2]);
   if(!core)return;
   core.m=300;core.r=radiusFor('bh',300);makeVisual(core);
   const M=300,N=isTouch?4000:9000;
+  const tp=new THREE.Vector3(),tv=new THREE.Vector3();
   for(let i=0;i<N;i++){
     const u=Math.random(),r=1.2+13*Math.pow(u,1.4);
     let th;
@@ -262,7 +266,10 @@ function spawnGalaxy(S,vel){
     const x=Math.cos(th)*r,z=Math.sin(th)*r;
     const y=(Math.random()+Math.random()-1)*0.2*(1+r*0.05);
     const vc=Math.sqrt(G*M*r*r/Math.pow(r*r+0.05,1.5))*(0.95+Math.random()*0.1);
-    addParticle(S.x+x,S.y+y,S.z+z,-Math.sin(th)*vc+vel[0]+(Math.random()-0.5)*0.1,vel[1]+(Math.random()-0.5)*0.05,Math.cos(th)*vc+vel[2]+(Math.random()-0.5)*0.1);
+    tp.set(x,y,z);
+    tv.set(-Math.sin(th)*vc+(Math.random()-0.5)*0.1,(Math.random()-0.5)*0.05,Math.cos(th)*vc+(Math.random()-0.5)*0.1);
+    if(q){tp.applyQuaternion(q);tv.applyQuaternion(q);}
+    addParticle(S.x+tp.x,S.y+tp.y,S.z+tp.z,tv.x+vel[0],tv.y+vel[1],tv.z+vel[2]);
   }
   flash('A galaxy is born.');
 }
@@ -294,8 +301,8 @@ function emitOne(e){
   addParticle(e.x+(Math.random()-0.5)*0.1,e.y+(Math.random()-0.5)*0.1,e.z+(Math.random()-0.5)*0.1,vx,vy,vz);
 }
 
-function place(tool,S,vel){
-  if(tool==='galaxy'){spawnGalaxy(S,vel||[0,0,0]);return;}
+function place(tool,S,vel,q){
+  if(tool==='galaxy'){spawnGalaxy(S,vel||[0,0,0],q);return;}
   if(tool==='emitter'){addEmitter(S,vel);return;}
   const k=KINDS[tool];
   let v=vel;
@@ -391,9 +398,10 @@ function toolHint(){
   if(mode==='cam')return 'FREE CAMERA: drag to spin any direction (even upside down), pinch to zoom, two fingers to pan. Pick a tool to place things again.';
   if(tool==='follow')return 'FOLLOW: tap a body to keep the camera on it. Tap empty space to stop.';
   if(tool==='erase')return 'ERASE: tap a body or emitter to remove it.';
-  if(tool==='galaxy')return 'GALAXY: tap to create one, drag to fling it.';
-  if(tool==='emitter')return 'EMITTER: tap to stream particles into orbit, drag to aim a jet.';
-  return tool.toUpperCase()+': tap to place in orbit, drag to aim and set speed.';
+  const where=placeMode==='depth'?' (3D, depth '+depth.toFixed(0)+')':'';
+  if(tool==='galaxy')return 'GALAXY: tap to create one, drag to fling it.'+where;
+  if(tool==='emitter')return 'EMITTER: tap to stream particles into orbit, drag to aim a jet.'+where;
+  return tool.toUpperCase()+': tap to place in orbit, drag to aim and set speed.'+where;
 }
 function setHint(t){hintEl.textContent=t;hintEl.style.display=t?'block':'none';}
 function showHint(){
@@ -418,9 +426,19 @@ const bCam=mkTop('CAM',()=>{
   bCam.classList.toggle('on',mode==='cam');
   markPal();showHint();
 });
+function setPlace(m){
+  placeMode=m;
+  if(m==='depth')depth=Math.max(3,camera.position.distanceTo(controls.target));
+  bPlace.textContent=m==='flat'?'PLACE: FLAT':'PLACE: 3D';
+  bPlace.classList.toggle('on',m==='depth');
+  flash(m==='flat'?'Placing on the flat orbital plane.':'3D placing: taps land on a plane facing you, depth '+depth.toFixed(0)+'. Use DEPTH - and + to move it nearer or farther.');
+}
+const bPlace=mkTop('PLACE: FLAT',()=>setPlace(placeMode==='flat'?'depth':'flat'));
+mkTop('DEPTH -',()=>{if(placeMode==='flat')setPlace('depth');depth=Math.max(2,depth*0.85);flash('Depth '+depth.toFixed(1));});
+mkTop('DEPTH +',()=>{if(placeMode==='flat')setPlace('depth');depth=Math.min(600,depth*1.18);flash('Depth '+depth.toFixed(1));});
 const bPause=mkTop('PAUSE',b=>{paused=!paused;b.textContent=paused?'PLAY':'PAUSE';b.classList.toggle('on',paused);});
 mkTop('SPEED x1',b=>{speedIdx=(speedIdx+1)%SPEEDS.length;b.textContent='SPEED x'+SPEEDS[speedIdx];});
-mkTop('TRAILS',b=>{trailsOn=!trailsOn;b.classList.toggle('on',trailsOn);bodies.forEach(x=>{x.trail.visible=trailsOn;});});
+const bTrails=mkTop('TRAILS',b=>{trailsOn=!trailsOn;b.classList.toggle('on',trailsOn);bodies.forEach(x=>{x.trail.visible=trailsOn;});});
 mkTop('CLEAR',()=>{
   if(!bodies.length&&!count&&!emitters.length)return;
   if(!confirm('Return to complete darkness?'))return;
@@ -429,7 +447,7 @@ mkTop('CLEAR',()=>{
   count=0;wrapIdx=0;followBody=null;
   showHint();
 });
-document.querySelectorAll('#top .b')[4].classList.add('on');
+bTrails.classList.add('on');
 
 const palBtns={};
 TOOLS.forEach(t=>{
@@ -446,6 +464,7 @@ markPal();
 
 const ray=new THREE.Raycaster(),ndc=new THREE.Vector2();
 const plane=new THREE.Plane(new THREE.Vector3(0,1,0),0),tmpP=new THREE.Vector3();
+const depthPlane=new THREE.Plane(),fwdV=new THREE.Vector3(),p0V=new THREE.Vector3();
 function setRay(e){
   const r=el.getBoundingClientRect();
   ndc.set(((e.clientX-r.left)/r.width)*2-1,-((e.clientY-r.top)/r.height)*2+1);
@@ -453,8 +472,17 @@ function setRay(e){
 }
 function planePoint(e){
   setRay(e);
-  const p=ray.ray.intersectPlane(plane,tmpP);
-  if(!p||Math.abs(p.x)>400||Math.abs(p.z)>400)return null;
+  let p;
+  if(placeMode==='depth'){
+    camera.getWorldDirection(fwdV);
+    p0V.copy(camera.position).addScaledVector(fwdV,depth);
+    depthPlane.setFromNormalAndCoplanarPoint(fwdV,p0V);
+    p=ray.ray.intersectPlane(depthPlane,tmpP);
+    if(!p||p.length()>1500)return null;
+  }else{
+    p=ray.ray.intersectPlane(plane,tmpP);
+    if(!p||Math.abs(p.x)>400||Math.abs(p.z)>400)return null;
+  }
   return p.clone();
 }
 function pickAt(e){
@@ -487,7 +515,12 @@ el.addEventListener('pointerdown',e=>{
   if(ptr){ptr=null;hideAim();return;}
   const S=(tool==='erase'||tool==='follow')?null:planePoint(e);
   ptr={id:e.pointerId,px:e.clientX,py:e.clientY,S,C:null,drag:false};
-  if(S){ring.position.copy(S);ring.visible=true;}
+  if(S){
+    ring.position.copy(S);
+    if(placeMode==='depth')ring.quaternion.copy(camera.quaternion);
+    else ring.rotation.set(-Math.PI/2,0,0);
+    ring.visible=true;
+  }
   try{el.setPointerCapture(e.pointerId);}catch(x){}
 });
 el.addEventListener('pointermove',e=>{
@@ -526,7 +559,13 @@ el.addEventListener('pointerup',e=>{
     if(d.length()>40)d.setLength(40);
     vel=[d.x,d.y,d.z];
   }
-  place(tool,p.S,vel);
+  let q=null;
+  if(placeMode==='depth'&&tool==='galaxy'){
+    const f=new THREE.Vector3();
+    camera.getWorldDirection(f);
+    q=new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0,1,0),f.negate());
+  }
+  place(tool,p.S,vel,q);
   showHint();
 });
 el.addEventListener('pointercancel',()=>{ptr=null;hideAim();});
