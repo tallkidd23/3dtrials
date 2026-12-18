@@ -33,7 +33,7 @@
   #xhair:before{left:50%;top:-8px;width:1px;height:42px}
   #xhair:after{top:50%;left:-8px;height:1px;width:42px}
   #fhud{position:absolute;left:0;right:0;top:calc(58px + env(safe-area-inset-top));text-align:center;color:#7fffd4;font-size:12px;line-height:1.5;text-shadow:0 0 6px #000;pointer-events:none}
-  #flymsg{position:absolute;left:50%;transform:translateX(-50%);top:calc(106px + env(safe-area-inset-top));max-width:86vw;padding:6px 12px;border-radius:10px;background:#05080fcc;color:#7fffd4;font-size:12px;text-align:center;opacity:0;transition:opacity .3s;pointer-events:none}
+  #flymsg{position:absolute;left:50%;transform:translateX(-50%);top:calc(122px + env(safe-area-inset-top));max-width:86vw;padding:6px 12px;border-radius:10px;background:#05080fcc;color:#7fffd4;font-size:12px;text-align:center;opacity:0;transition:opacity .3s;pointer-events:none}
   #fbtns{position:absolute;top:calc(10px + env(safe-area-inset-top));left:10px;right:10px;display:flex;gap:6px;pointer-events:none}
   #fbtns .b{pointer-events:auto}
   #joy{position:absolute;left:14px;bottom:calc(16px + env(safe-area-inset-bottom));width:130px;height:130px;border-radius:50%;border:2px solid #4a8fe8aa;background:#0a1220cc;pointer-events:auto;touch-action:none}
@@ -91,6 +91,11 @@ const START_DIST=6;
 const isTouch=matchMedia('(pointer:coarse)').matches;
 const MAXP=isTouch?15000:40000;
 const MAXB=60;
+
+const SB_URL='https://ocmywrzxxwtwmmpdimyz.supabase.co';
+const SB_KEY='sb_publishable_TF6zUmD0g6B8BAhgZWVSCA_5IQvMm7h';
+const mp={want:false,on:false,sb:null,ch:null,id:Math.random().toString(36).slice(2,8),name:'',room:'',host:true,t0:0,remotes:new Map(),lastSnap:0,lastShip:0,pilots:1,others:[],idN:0};
+function nextId(){return mp.id+'-'+(mp.idN++);}
 
 const renderer=new THREE.WebGLRenderer({antialias:!isTouch});
 renderer.setSize(innerWidth,innerHeight);
@@ -249,14 +254,17 @@ let trailsOn=true,paused=false,speedIdx=1,followBody=null;
 let placeMode='flat',depth=40,pending=null;
 const SPEEDS=[0.25,1,3,8];
 
-function addBody(kind,x,y,z,vx,vy,vz){
-  if(bodies.length>=MAXB){flash('Too many bodies. Erase some first.');return null;}
-  const k=KINDS[kind];
-  const type=classify(k.m,!!k.bh);
-  const b={x,y,z,vx,vy,vz,ax:0,ay:0,az:0,m:k.m,bh:!!k.bh,type,r:radiusFor(type,k.m),col:PLANET_COLS[Math.floor(Math.random()*PLANET_COLS.length)],band:Math.floor(Math.random()*3),mesh:null,trail:null,tp:null};
+function newBody(id,m,bh,x,y,z,vx,vy,vz,cl,band){
+  const type=classify(m,bh);
+  const b={id,x,y,z,vx,vy,vz,ax:0,ay:0,az:0,m,bh,type,r:radiusFor(type,m),col:cl,band,mesh:null,trail:null,tp:null};
   makeVisual(b);makeTrail(b);
   bodies.push(b);
   return b;
+}
+function addBody(kind,x,y,z,vx,vy,vz){
+  if(bodies.length>=MAXB){flash('Too many bodies. Erase some first.');return null;}
+  const k=KINDS[kind];
+  return newBody(nextId(),k.m,!!k.bh,x,y,z,vx,vy,vz,PLANET_COLS[Math.floor(Math.random()*PLANET_COLS.length)],Math.floor(Math.random()*3));
 }
 function removeBody(b){
   const i=bodies.indexOf(b);if(i>=0)bodies.splice(i,1);
@@ -301,10 +309,12 @@ function dominantAt(x,y,z){
   return {b:best,v,tx,tz};
 }
 
-function spawnGalaxy(S,vel,q){
-  const core=addBody('bh',S.x,S.y,S.z,vel[0],vel[1],vel[2]);
-  if(!core)return;
-  core.m=300;core.r=radiusFor('bh',300);makeVisual(core);
+function spawnGalaxy(S,vel,q,withCore){
+  if(withCore){
+    const core=addBody('bh',S.x,S.y,S.z,vel[0],vel[1],vel[2]);
+    if(!core)return;
+    core.m=300;core.r=radiusFor('bh',300);makeVisual(core);
+  }
   const M=300,N=isTouch?4000:9000;
   const tp=new THREE.Vector3(),tv=new THREE.Vector3();
   for(let i=0;i<N;i++){
@@ -324,9 +334,9 @@ function spawnGalaxy(S,vel,q){
   flash('A galaxy is born.');
 }
 const emitGeo=new THREE.OctahedronGeometry(0.2);
-function addEmitter(S,vel){
+function addEmitter(S,vel,id){
   if(emitters.length>=20){flash('Too many emitters.');return;}
-  const e={x:S.x,y:S.y,z:S.z,vel:vel,acc:0,rate:60};
+  const e={id:id||nextId(),x:S.x,y:S.y,z:S.z,vel:vel,acc:0,rate:60};
   e.mesh=new THREE.Mesh(emitGeo,new THREE.MeshBasicMaterial({color:0x66e0ff,wireframe:true}));
   e.mesh.position.set(e.x,e.y,e.z);
   scene.add(e.mesh);
@@ -352,7 +362,11 @@ function emitOne(e){
 }
 
 function place(tool,S,vel,q){
-  if(tool==='galaxy'){spawnGalaxy(S,vel||[0,0,0],q);return;}
+  if(tool==='galaxy'){
+    spawnGalaxy(S,vel||[0,0,0],q,true);
+    if(mp.on&&mp.host)mpSend('gal',{S:[S.x,S.y,S.z],v:vel||[0,0,0],q:q?[q.x,q.y,q.z,q.w]:0});
+    return;
+  }
   if(tool==='emitter'){addEmitter(S,vel);return;}
   const k=KINDS[tool];
   let v=vel;
@@ -362,8 +376,33 @@ function place(tool,S,vel,q){
   }
   addBody(tool,S.x,S.y,S.z,v[0],v[1],v[2]);
 }
+function clearAll(){
+  clearPending();
+  while(bodies.length)removeBody(bodies[0]);
+  while(emitters.length)removeEmitter(emitters[0]);
+  count=0;wrapIdx=0;followBody=null;
+}
+function doPlace(t,S,vel,q){
+  if(mp.on&&!mp.host){
+    mpSend('req',{k:'place',tool:t,S:[S.x,S.y,S.z],vel:vel||null,q:q?[q.x,q.y,q.z,q.w]:null});
+    flash('Sent to the host...');
+    return;
+  }
+  place(t,S,vel,q);
+  if(mp.on&&mp.host)sendSnap();
+}
+function doErase(hit){
+  if(mp.on&&!mp.host){mpSend('req',{k:'erase',t:hit.kind,id:hit.obj.id});return;}
+  if(hit.kind==='b')removeBody(hit.obj);else removeEmitter(hit.obj);
+  if(mp.on&&mp.host)sendSnap();
+}
+function doClear(){
+  if(mp.on&&!mp.host){mpSend('req',{k:'clear'});return;}
+  clearAll();
+  if(mp.on&&mp.host){mpSend('clr',{});sendSnap();}
+}
 
-const BX=new Float64Array(MAXB+4),BY=new Float64Array(MAXB+4),BZ=new Float64Array(MAXB+4),BM=new Float64Array(MAXB+4),BE=new Float64Array(MAXB+4),BA=new Float64Array(MAXB+4);
+const BX=new Float64Array(MAXB+14),BY=new Float64Array(MAXB+14),BZ=new Float64Array(MAXB+14),BM=new Float64Array(MAXB+14),BE=new Float64Array(MAXB+14),BA=new Float64Array(MAXB+14);
 function driftBodies(hh){
   for(const b of bodies){b.x+=b.vx*hh;b.y+=b.vy*hh;b.z+=b.vz*hh;}
 }
@@ -386,7 +425,7 @@ function kickBodies(h){
   }
 }
 function stepParticles(h){
-  const hh=h*0.5,nb=bodies.length;
+  const hh=h*0.5,nb=Math.min(bodies.length,MAXB+10);
   for(let j=0;j<nb;j++){
     const b=bodies[j];
     BX[j]=b.x;BY[j]=b.y;BZ[j]=b.z;BM[j]=G*b.m;BE[j]=0.04+b.r*b.r*0.25;
@@ -425,7 +464,7 @@ function physics(dt){
     driftBodies(h*0.5);
     stepParticles(h);
     kickBodies(h);
-    mergeCheck();
+    if(!mp.on||mp.host)mergeCheck();
   }
 }
 
@@ -478,6 +517,7 @@ const bCam=mkTop('CAM',()=>{
   markPal();showHint();
 });
 mkTop('FLY',()=>enterFly());
+const bMulti=mkTop('MULTI',()=>mpToggle());
 function setPlace(m){
   clearPending();
   placeMode=m;
@@ -494,11 +534,8 @@ mkTop('SPEED x1',b=>{speedIdx=(speedIdx+1)%SPEEDS.length;b.textContent='SPEED x'
 const bTrails=mkTop('TRAILS',b=>{trailsOn=!trailsOn;b.classList.toggle('on',trailsOn);bodies.forEach(x=>{x.trail.visible=trailsOn;});});
 mkTop('CLEAR',()=>{
   if(!bodies.length&&!count&&!emitters.length)return;
-  if(!confirm('Return to complete darkness?'))return;
-  clearPending();
-  while(bodies.length)removeBody(bodies[0]);
-  while(emitters.length)removeEmitter(emitters[0]);
-  count=0;wrapIdx=0;followBody=null;
+  if(!confirm(mp.on?'Clear the shared universe for everyone?':'Return to complete darkness?'))return;
+  doClear();
   showHint();
 });
 bTrails.classList.add('on');
@@ -666,7 +703,7 @@ el.addEventListener('pointerup',e=>{
   showHint();
   if(tool==='erase'){
     const hit=pickAt(e);
-    if(hit){if(hit.kind==='b')removeBody(hit.obj);else removeEmitter(hit.obj);}
+    if(hit)doErase(hit);
     return;
   }
   if(tool==='follow'){
@@ -689,7 +726,7 @@ el.addEventListener('pointerup',e=>{
     vel=[d.x,d.y,d.z];
   }
   pending=null;
-  place(tool,p.S,vel,faceQ());
+  doPlace(tool,p.S,vel,faceQ());
   showHint();
 });
 el.addEventListener('pointercancel',()=>{if(ptr)clearTimeout(ptr.timer);ptr=null;hideAim();});
@@ -800,6 +837,7 @@ function exitFly(){
   mode='place';
   dust.visible=false;
   document.body.classList.remove('flying');
+  if(mp.on)sendShip(0);
   markPal();showHint();
 }
 function respawn(){
@@ -877,10 +915,225 @@ function updateFly(dt){
   if(flyT>0.1){
     flyT=0;
     const spd=tmpS.copy(fly.vel).add(fly.gv).length();
-    hudEl.innerHTML='SPD '+spd.toFixed(0)+' &nbsp; THR '+Math.round(fly.thr*100)+'%<br>'+(nb?'NEAR '+(LABEL[nb.type]||'BODY')+' '+Math.max(0,nd).toFixed(1):'NO BODIES')+' &nbsp; GRAV '+(fly.grav?'ON':'OFF');
+    hudEl.innerHTML='SPD '+spd.toFixed(0)+' &nbsp; THR '+Math.round(fly.thr*100)+'%<br>'+(nb?'NEAR '+(LABEL[nb.type]||'BODY')+' '+Math.max(0,nd).toFixed(1):'NO BODIES')+' &nbsp; GRAV '+(fly.grav?'ON':'OFF')+(mp.on?'<br>ROOM '+mp.room+' | PILOTS: '+[mp.name+' (you)'].concat(mp.others).join(', '):'');
   }
 }
 /* ---------- end FLY MODE ---------- */
+
+/* ---------- MULTIPLAYER ---------- */
+const r3=v=>Math.round(v*1000)/1000;
+function updateMpBtn(){
+  bMulti.textContent=mp.on?('ROOM '+mp.pilots+(mp.host?' \u2605':'')):(mp.want?'MULTI...':'MULTI');
+  bMulti.classList.toggle('on',mp.on);
+}
+function mpSend(ev,payload){
+  if(!mp.ch||!mp.on)return;
+  try{mp.ch.send({type:'broadcast',event:ev,payload});}catch(e){}
+}
+function shipInterval(){return mp.pilots<=2?150:(mp.pilots===3?200:300);}
+function sendShip(f){
+  if(!f){mpSend('ship',{i:mp.id,f:0});return;}
+  const p=fly.pos,q=fly.q;
+  mpSend('ship',{i:mp.id,n:mp.name,f:1,p:[r3(p.x),r3(p.y),r3(p.z)],q:[r3(q.x),r3(q.y),r3(q.z),r3(q.w)]});
+}
+function hueOf(id){let h=0;for(let i=0;i<id.length;i++)h=(h*31+id.charCodeAt(i))%360;return h;}
+function makeLabel(text){
+  const c=document.createElement('canvas');c.width=256;c.height=64;
+  const x=c.getContext('2d');
+  x.font='bold 30px monospace';x.textAlign='center';x.textBaseline='middle';
+  x.fillStyle='#000a';x.fillRect(0,8,256,48);
+  x.fillStyle='#ffffff';x.fillText(text.slice(0,14),128,33);
+  const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;
+  const s=new THREE.Sprite(new THREE.SpriteMaterial({map:t,depthTest:false,transparent:true}));
+  s.renderOrder=20;
+  return s;
+}
+function makeShip(id,name){
+  const color=new THREE.Color().setHSL(hueOf(id)/360,0.85,0.6);
+  const g=new THREE.Group();
+  const hull=new THREE.Mesh(new THREE.ConeGeometry(0.35,1.4,10),new THREE.MeshBasicMaterial({color}));
+  hull.rotation.x=-Math.PI/2;
+  g.add(hull);
+  const wing=new THREE.Mesh(new THREE.BoxGeometry(1.6,0.06,0.6),new THREE.MeshBasicMaterial({color}));
+  wing.position.z=0.35;
+  g.add(wing);
+  const eng=new THREE.Sprite(new THREE.SpriteMaterial({map:glowTex,color:0xffa050,blending:THREE.AdditiveBlending,depthWrite:false,transparent:true}));
+  eng.scale.setScalar(1.3);eng.position.z=0.9;
+  g.add(eng);
+  const beacon=new THREE.Sprite(new THREE.SpriteMaterial({map:glowTex,color,blending:THREE.AdditiveBlending,depthWrite:false,transparent:true}));
+  beacon.scale.setScalar(3);
+  g.add(beacon);
+  const lab=makeLabel(name||'Pilot');
+  lab.position.y=1.6;
+  g.add(lab);
+  scene.add(g);
+  return {g,lab,name:name||'Pilot',tp:new THREE.Vector3(),tq:new THREE.Quaternion(),seen:0,first:true};
+}
+function onShip(p){
+  if(!p||p.i===mp.id)return;
+  let r=mp.remotes.get(p.i);
+  if(!p.f){if(r){r.g.visible=false;r.seen=0;}return;}
+  if(!r){r=makeShip(p.i,p.n);mp.remotes.set(p.i,r);}
+  else if(p.n&&p.n!==r.name){r.name=p.n;r.g.remove(r.lab);r.lab.material.map.dispose();r.lab.material.dispose();r.lab=makeLabel(p.n);r.lab.position.y=1.6;r.g.add(r.lab);}
+  r.tp.set(p.p[0],p.p[1],p.p[2]);
+  r.tq.set(p.q[0],p.q[1],p.q[2],p.q[3]);
+  if(r.first){r.g.position.copy(r.tp);r.g.quaternion.copy(r.tq);r.first=false;}
+  r.seen=performance.now();
+  r.g.visible=true;
+}
+function dropRemote(id){
+  const r=mp.remotes.get(id);
+  if(!r)return;
+  scene.remove(r.g);
+  r.g.traverse(o=>{if(o.material){if(o.material.map&&o.material.map!==glowTex)o.material.map.dispose();o.material.dispose();}if(o.geometry)o.geometry.dispose();});
+  mp.remotes.delete(id);
+}
+function updateRemotes(dt,now){
+  const k=1-Math.exp(-12*dt);
+  for(const r of mp.remotes.values()){
+    if(!r.g.visible)continue;
+    if(now-r.seen>4000){r.g.visible=false;continue;}
+    r.g.position.lerp(r.tp,k);
+    r.g.quaternion.slerp(r.tq,k);
+    const d=camera.position.distanceTo(r.g.position);
+    const s=Math.max(0.8,d*0.05);
+    r.lab.scale.set(s*4,s,1);
+    r.lab.position.set(0,0,0);
+    r.lab.position.copy(new THREE.Vector3(0,s*0.9+0.8,0).applyQuaternion(r.g.quaternion.clone().invert()));
+  }
+}
+function sendSnap(){
+  if(!mp.on||!mp.host)return;
+  mp.lastSnap=performance.now();
+  mpSend('snap',{
+    s:bodies.map(b=>[b.id,b.m,b.bh?1:0,r3(b.x),r3(b.y),r3(b.z),r3(b.vx),r3(b.vy),r3(b.vz),b.col,b.band]),
+    e:emitters.map(e=>[e.id,r3(e.x),r3(e.y),r3(e.z),e.vel?[r3(e.vel[0]),r3(e.vel[1]),r3(e.vel[2])]:0])
+  });
+}
+function onSnap(p){
+  if(!p||mp.host)return;
+  const seen=new Set();
+  for(const s of p.s){
+    seen.add(s[0]);
+    let b=null;
+    for(const x of bodies){if(x.id===s[0]){b=x;break;}}
+    if(!b){newBody(s[0],s[1],!!s[2],s[3],s[4],s[5],s[6],s[7],s[8],s[9],s[10]);continue;}
+    const dx=s[3]-b.x,dy=s[4]-b.y,dz=s[5]-b.z;
+    const err=Math.sqrt(dx*dx+dy*dy+dz*dz);
+    const f=err>3?1:0.6;
+    b.x+=dx*f;b.y+=dy*f;b.z+=dz*f;
+    b.vx=s[6];b.vy=s[7];b.vz=s[8];
+    if(Math.abs(b.m-s[1])>1e-9||b.bh!==!!s[2]){
+      b.m=s[1];b.bh=!!s[2];b.type=classify(b.m,b.bh);b.r=radiusFor(b.type,b.m);b.col=s[9];b.band=s[10];
+      makeVisual(b);
+    }
+  }
+  for(let i=bodies.length-1;i>=0;i--)if(!seen.has(bodies[i].id))removeBody(bodies[i]);
+  const eseen=new Set();
+  for(const s of p.e){
+    eseen.add(s[0]);
+    if(!emitters.some(x=>x.id===s[0]))addEmitter({x:s[1],y:s[2],z:s[3]},s[4]||null,s[0]);
+  }
+  for(let i=emitters.length-1;i>=0;i--)if(!eseen.has(emitters[i].id))removeEmitter(emitters[i]);
+}
+function onReq(p){
+  if(!p||!mp.host)return;
+  if(p.k==='place'){
+    place(p.tool,new THREE.Vector3(p.S[0],p.S[1],p.S[2]),p.vel,p.q?new THREE.Quaternion(p.q[0],p.q[1],p.q[2],p.q[3]):null);
+  }else if(p.k==='erase'){
+    if(p.t==='b'){const b=bodies.find(x=>x.id===p.id);if(b)removeBody(b);}
+    else{const e=emitters.find(x=>x.id===p.id);if(e)removeEmitter(e);}
+  }else if(p.k==='clear'){
+    clearAll();
+    mpSend('clr',{});
+  }
+  sendSnap();
+}
+function updatePilots(){
+  if(!mp.ch)return;
+  const st=mp.ch.presenceState(),list=[];
+  for(const k in st){const m=st[k][0]||{};list.push({id:k,name:m.name||'Pilot',t:m.t||0});}
+  list.sort((a,b)=>a.t-b.t||(a.id<b.id?-1:1));
+  const was=mp.host;
+  mp.pilots=Math.max(1,list.length);
+  mp.host=list.length===0||list[0].id===mp.id;
+  mp.others=list.filter(x=>x.id!==mp.id).map(x=>x.name);
+  for(const id of Array.from(mp.remotes.keys())){if(!list.some(x=>x.id===id))dropRemote(id);}
+  if(mp.host&&!was&&mp.on){flash('You are the host now. The shared universe runs on your device.');sendSnap();}
+  updateMpBtn();
+}
+async function connectMP(){
+  mp.want=true;
+  updateMpBtn();
+  if(mp.ch){try{await mp.sb.removeChannel(mp.ch);}catch(e){}mp.ch=null;}
+  try{
+    if(!mp.sb){
+      const m=await import('https://esm.sh/@supabase/supabase-js@2');
+      mp.sb=m.createClient(SB_URL,SB_KEY,{realtime:{params:{eventsPerSecond:20}}});
+    }
+  }catch(err){
+    flash('Could not load the multiplayer library.');
+    mp.want=false;updateMpBtn();return;
+  }
+  if(!mp.t0)mp.t0=Date.now();
+  const ch=mp.sb.channel('space:'+mp.room,{config:{broadcast:{self:false,ack:false},presence:{key:mp.id}}});
+  mp.ch=ch;
+  ch.on('broadcast',{event:'ship'},m=>onShip(m.payload));
+  ch.on('broadcast',{event:'snap'},m=>onSnap(m.payload));
+  ch.on('broadcast',{event:'req'},m=>onReq(m.payload));
+  ch.on('broadcast',{event:'gal'},m=>{
+    const p=m.payload;if(!p||mp.host)return;
+    spawnGalaxy({x:p.S[0],y:p.S[1],z:p.S[2]},p.v,p.q?new THREE.Quaternion(p.q[0],p.q[1],p.q[2],p.q[3]):null,false);
+  });
+  ch.on('broadcast',{event:'clr'},()=>{if(!mp.host){count=0;wrapIdx=0;}});
+  ch.on('presence',{event:'sync'},()=>updatePilots());
+  ch.on('presence',{event:'join'},p=>{if(mp.host&&p.key!==mp.id)setTimeout(sendSnap,400);});
+  ch.on('presence',{event:'leave'},p=>{dropRemote(p.key);});
+  ch.subscribe(async status=>{
+    if(status==='SUBSCRIBED'){
+      mp.on=true;
+      try{await ch.track({name:mp.name,t:mp.t0});}catch(e){}
+      updatePilots();
+      flash('Joined room "'+mp.room+'". Share: space.html?room='+mp.room);
+    }else if(status==='CLOSED'||status==='CHANNEL_ERROR'||status==='TIMED_OUT'){
+      mp.on=false;updateMpBtn();
+      if(mp.want)setTimeout(()=>{if(mp.want&&!mp.on&&!document.hidden)connectMP();},2500);
+    }
+  });
+}
+async function leaveMP(){
+  mp.want=false;mp.on=false;
+  if(mp.ch&&mp.sb){try{await mp.sb.removeChannel(mp.ch);}catch(e){}}
+  mp.ch=null;mp.host=true;mp.pilots=1;mp.others=[];
+  for(const id of Array.from(mp.remotes.keys()))dropRemote(id);
+  updateMpBtn();
+  flash('Left the room. You are in your own universe now.');
+}
+function mpToggle(){
+  if(mp.want){
+    if(confirm('Leave room "'+mp.room+'"?'))leaveMP();
+    return;
+  }
+  if(!mp.name){
+    let n='';
+    try{n=localStorage.getItem('spacePilot')||'';}catch(e){}
+    if(!n){
+      n=(prompt('Pilot name?','Pilot'+Math.floor(Math.random()*90+10))||'').trim().slice(0,14);
+      if(!n)n='Pilot'+Math.floor(Math.random()*90+10);
+      try{localStorage.setItem('spacePilot',n);}catch(e){}
+    }
+    mp.name=n;
+  }
+  if(!mp.room){
+    const q=new URLSearchParams(location.search).get('room')||'spacehangout';
+    mp.room=q.replace(/[^a-z0-9_-]/gi,'').slice(0,32)||'spacehangout';
+  }
+  connectMP();
+}
+document.addEventListener('visibilitychange',()=>{
+  if(!document.hidden&&mp.want&&!mp.on)connectMP();
+});
+/* ---------- end MULTIPLAYER ---------- */
 
 addEventListener('resize',()=>{
   camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();
@@ -893,6 +1146,7 @@ let statT=0;
 function loop(){
   requestAnimationFrame(loop);
   const real=Math.min(0.05,clock.getDelta());
+  const nowMs=performance.now();
   if(ptr&&ptr.held&&ptr.dv){
     const mult=Math.max(0.1,1+(ptr.hy-ptr.ly)/110);
     const rate=ptr.sign*Math.max(8,ptr.t*0.8)*mult;
@@ -937,6 +1191,10 @@ function loop(){
   pGeo.attributes.position.needsUpdate=true;
   pGeo.attributes.color.needsUpdate=true;
   pGeo.setDrawRange(0,count);
+  if(mp.on){
+    if(mp.host&&nowMs-mp.lastSnap>1000)sendSnap();
+    if(mode==='fly'&&nowMs-mp.lastShip>shipInterval()){mp.lastShip=nowMs;sendShip(1);}
+  }
   if(mode==='fly'){
     updateFly(real);
   }else{
@@ -947,11 +1205,13 @@ function loop(){
     }
     controls.update();
   }
+  updateRemotes(real,nowMs);
   statT+=real;
-  if(statT>0.3){statT=0;statEl.textContent='bodies '+bodies.length+'  particles '+count;}
+  if(statT>0.3){statT=0;statEl.textContent='bodies '+bodies.length+'  particles '+count+(mp.on?'  pilots '+mp.pilots:'');}
   renderer.render(scene,camera);
 }
 showHint();
+if(new URLSearchParams(location.search).get('room'))mpToggle();
 loop();
 </script>
 </body>
