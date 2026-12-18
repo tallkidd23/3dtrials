@@ -19,6 +19,40 @@
   .pal{flex:0 0 auto;width:62px;height:58px;border:2px solid #4a6fb599;background:#05080fd9;color:#9fc5ff;border-radius:12px;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:10px;touch-action:manipulation;cursor:pointer}
   .pal span{font-size:22px;line-height:26px}
   .pal.on{background:#4a8fe8;color:#02060f}
+  #cockpit{position:fixed;left:0;top:0;right:0;bottom:0;z-index:6;pointer-events:none;display:none}
+  body.flying #cockpit{display:block}
+  body.flying #topbar,body.flying #bot,body.flying #stat,body.flying #hint{display:none!important}
+  .cp{position:absolute;pointer-events:none}
+  .cp-top{left:0;right:0;top:0;height:11vh;background:linear-gradient(#04060a,#0a1019 75%,#0a101900);clip-path:polygon(0 0,100% 0,100% 40%,78% 100%,22% 100%,0 40%)}
+  .cp-l{left:0;top:0;bottom:0;width:15vw;background:linear-gradient(90deg,#04060a,#0b121e 85%);clip-path:polygon(0 0,60% 0,100% 62%,100% 100%,0 100%)}
+  .cp-r{right:0;top:0;bottom:0;width:15vw;background:linear-gradient(270deg,#04060a,#0b121e 85%);clip-path:polygon(40% 0,100% 0,100% 100%,0 100%,0 62%)}
+  .cp-rim{left:0;right:0;bottom:0;height:calc(27vh + 3px);background:#2b7fd0;clip-path:polygon(0 38%,20% 14%,80% 14%,100% 38%,100% 100%,0 100%)}
+  .cp-dash{left:0;right:0;bottom:0;height:27vh;background:linear-gradient(#131c2b,#070a11);clip-path:polygon(0 38%,20% 14%,80% 14%,100% 38%,100% 100%,0 100%)}
+  #xhair{position:absolute;left:50%;top:44%;width:26px;height:26px;margin:-13px 0 0 -13px;border:1px solid #7fffd488;border-radius:50%;pointer-events:none}
+  #xhair:before,#xhair:after{content:'';position:absolute;background:#7fffd488}
+  #xhair:before{left:50%;top:-8px;width:1px;height:42px}
+  #xhair:after{top:50%;left:-8px;height:1px;width:42px}
+  #fhud{position:absolute;left:0;right:0;top:calc(58px + env(safe-area-inset-top));text-align:center;color:#7fffd4;font-size:12px;line-height:1.5;text-shadow:0 0 6px #000;pointer-events:none}
+  #flymsg{position:absolute;left:50%;transform:translateX(-50%);top:calc(106px + env(safe-area-inset-top));max-width:86vw;padding:6px 12px;border-radius:10px;background:#05080fcc;color:#7fffd4;font-size:12px;text-align:center;opacity:0;transition:opacity .3s;pointer-events:none}
+  #fbtns{position:absolute;top:calc(10px + env(safe-area-inset-top));left:10px;right:10px;display:flex;gap:6px;pointer-events:none}
+  #fbtns .b{pointer-events:auto}
+  #joy{position:absolute;left:14px;bottom:calc(16px + env(safe-area-inset-bottom));width:130px;height:130px;border-radius:50%;border:2px solid #4a8fe8aa;background:#0a1220cc;pointer-events:auto;touch-action:none}
+  #knob{position:absolute;left:50%;top:50%;width:54px;height:54px;margin:-27px 0 0 -27px;border-radius:50%;background:radial-gradient(#7fb8ff,#2b5f9f);pointer-events:none}
+  .rb{position:absolute;bottom:calc(16px + env(safe-area-inset-bottom));width:52px;height:52px;border-radius:50%;border:2px solid #4a8fe8aa;background:#0a1220cc;color:#9fc5ff;font-size:22px;display:flex;align-items:center;justify-content:center;pointer-events:auto;touch-action:none}
+  #rollL{left:156px}
+  #rollR{right:96px}
+  #thr{position:absolute;right:14px;bottom:calc(16px + env(safe-area-inset-bottom));width:64px;height:150px;border-radius:14px;border:2px solid #4a8fe8aa;background:#0a1220cc;overflow:hidden;pointer-events:auto;touch-action:none}
+  #thrfill{position:absolute;left:0;right:0;bottom:0;height:25%;background:linear-gradient(#ffb870,#e8602a);pointer-events:none}
+  #thr span{position:absolute;left:0;right:0;top:4px;text-align:center;font-size:10px;color:#fff;mix-blend-mode:difference;pointer-events:none}
+  @media (orientation:landscape){
+    #joy{width:100px;height:100px}
+    #knob{width:44px;height:44px;margin:-22px 0 0 -22px}
+    #rollL{left:128px}
+    #rollR{right:92px}
+    #thr{height:110px}
+    .cp-dash,.cp-rim{height:22vh}
+    .cp-rim{height:calc(22vh + 3px)}
+  }
 </style>
 <script>
 window.onerror=function(msg,src,line,col){var e=document.getElementById('err');if(e){e.style.display='block';e.textContent='Error: '+msg+' ('+line+':'+col+')';}};
@@ -33,6 +67,21 @@ window.onerror=function(msg,src,line,col){var e=document.getElementById('err');i
 <div id="hint"></div>
 <div id="stat"></div>
 <div id="bot"><div class="row" id="pal"></div></div>
+<div id="cockpit">
+  <div class="cp cp-top"></div>
+  <div class="cp cp-l"></div>
+  <div class="cp cp-r"></div>
+  <div class="cp cp-rim"></div>
+  <div class="cp cp-dash"></div>
+  <div id="xhair"></div>
+  <div id="fhud"></div>
+  <div id="flymsg"></div>
+  <div id="fbtns"></div>
+  <div id="joy"><div id="knob"></div></div>
+  <div class="rb" id="rollL">&#x27F2;</div>
+  <div class="rb" id="rollR">&#x27F3;</div>
+  <div id="thr"><div id="thrfill"></div><span>THROTTLE</span></div>
+</div>
 <script type="module">
 import * as THREE from 'three';
 import {TrackballControls} from 'three/addons/controls/TrackballControls.js';
@@ -428,6 +477,7 @@ const bCam=mkTop('CAM',()=>{
   bCam.classList.toggle('on',mode==='cam');
   markPal();showHint();
 });
+mkTop('FLY',()=>enterFly());
 function setPlace(m){
   clearPending();
   placeMode=m;
@@ -644,6 +694,194 @@ el.addEventListener('pointerup',e=>{
 });
 el.addEventListener('pointercancel',()=>{if(ptr)clearTimeout(ptr.timer);ptr=null;hideAim();});
 
+/* ---------- FLY MODE (cockpit) ---------- */
+const fly={pos:new THREE.Vector3(),q:new THREE.Quaternion(),vel:new THREE.Vector3(),gv:new THREE.Vector3(),spawnPos:new THREE.Vector3(),spawnQ:new THREE.Quaternion(),thr:0.25,jx:0,jy:0,roll:0,rollL:0,rollR:0,grav:false,inv:false,keys:{}};
+const DUST_N=700,DUST_L=60;
+const dustBase=new Float32Array(DUST_N*3),dustPos=new Float32Array(DUST_N*3);
+for(let i=0;i<DUST_N*3;i++)dustBase[i]=(Math.random()*2-1)*DUST_L;
+const dustGeo=new THREE.BufferGeometry();
+dustGeo.setAttribute('position',new THREE.BufferAttribute(dustPos,3).setUsage(THREE.DynamicDrawUsage));
+const dust=new THREE.Points(dustGeo,new THREE.PointsMaterial({size:0.12,color:0x9fc5ff,transparent:true,opacity:0.6,depthWrite:false,sizeAttenuation:true}));
+dust.frustumCulled=false;dust.visible=false;
+scene.add(dust);
+
+const fbtns=document.getElementById('fbtns'),hudEl=document.getElementById('fhud'),msgEl=document.getElementById('flymsg');
+const joyEl=document.getElementById('joy'),knobEl=document.getElementById('knob'),thrEl=document.getElementById('thr'),thrFill=document.getElementById('thrfill');
+let msgT=0,flyT=0;
+function flyMsg(t){msgEl.textContent=t;msgEl.style.opacity=1;clearTimeout(msgT);msgT=setTimeout(()=>{msgEl.style.opacity=0;},3200);}
+function setThrUI(){thrFill.style.height=(fly.thr*100)+'%';}
+function mkFly(label,fn){
+  const b=document.createElement('div');b.className='b';b.textContent=label;
+  b.addEventListener('click',()=>fn(b));fbtns.appendChild(b);return b;
+}
+mkFly('EXIT',()=>exitFly());
+mkFly('GRAV: OFF',b=>{fly.grav=!fly.grav;b.textContent='GRAV: '+(fly.grav?'ON':'OFF');b.classList.toggle('on',fly.grav);flyMsg(fly.grav?'Gravity on: stars and planets pull your ship.':'Gravity off: arcade flight.');});
+mkFly('INVERT: OFF',b=>{fly.inv=!fly.inv;b.textContent='INVERT: '+(fly.inv?'ON':'OFF');b.classList.toggle('on',fly.inv);});
+
+let joyId=null,jc=null;
+function joyMove(e){
+  const dx=(e.clientX-jc.x)/jc.R,dy=(e.clientY-jc.y)/jc.R;
+  const m=Math.hypot(dx,dy),s=m>1?1/m:1;
+  fly.jx=dx*s;fly.jy=-dy*s;
+  knobEl.style.transform='translate('+(dx*s*jc.R)+'px,'+(dy*s*jc.R)+'px)';
+}
+function joyEnd(e){
+  if(e.pointerId!==joyId)return;
+  joyId=null;fly.jx=0;fly.jy=0;knobEl.style.transform='translate(0,0)';
+}
+joyEl.addEventListener('pointerdown',e=>{
+  joyId=e.pointerId;
+  try{joyEl.setPointerCapture(e.pointerId);}catch(x){}
+  const r=joyEl.getBoundingClientRect();
+  jc={x:r.left+r.width/2,y:r.top+r.height/2,R:r.width/2*0.8};
+  joyMove(e);
+});
+joyEl.addEventListener('pointermove',e=>{if(e.pointerId===joyId)joyMove(e);});
+joyEl.addEventListener('pointerup',joyEnd);
+joyEl.addEventListener('pointercancel',joyEnd);
+
+let thrId=null;
+function thrMove(e){
+  const r=thrEl.getBoundingClientRect();
+  fly.thr=Math.max(0,Math.min(1,1-(e.clientY-r.top)/r.height));
+  setThrUI();
+}
+thrEl.addEventListener('pointerdown',e=>{thrId=e.pointerId;try{thrEl.setPointerCapture(e.pointerId);}catch(x){}thrMove(e);});
+thrEl.addEventListener('pointermove',e=>{if(e.pointerId===thrId)thrMove(e);});
+thrEl.addEventListener('pointerup',e=>{if(e.pointerId===thrId)thrId=null;});
+thrEl.addEventListener('pointercancel',e=>{if(e.pointerId===thrId)thrId=null;});
+
+function rollBtn(id,side){
+  const b=document.getElementById(id);
+  const on=e=>{fly[side]=1;try{b.setPointerCapture(e.pointerId);}catch(x){}};
+  const off=()=>{fly[side]=0;};
+  b.addEventListener('pointerdown',on);
+  b.addEventListener('pointerup',off);
+  b.addEventListener('pointercancel',off);
+}
+rollBtn('rollL','rollL');
+rollBtn('rollR','rollR');
+
+addEventListener('keydown',e=>{
+  if(mode!=='fly')return;
+  const k=e.key.length===1?e.key.toLowerCase():e.key;
+  fly.keys[k]=true;
+  if(k.indexOf('Arrow')===0)e.preventDefault();
+});
+addEventListener('keyup',e=>{
+  const k=e.key.length===1?e.key.toLowerCase():e.key;
+  fly.keys[k]=false;
+});
+
+function enterFly(){
+  clearPending();
+  mode='fly';
+  controls.enabled=false;
+  bCam.classList.remove('on');
+  followBody=null;
+  fly.pos.copy(camera.position);
+  fly.q.copy(camera.quaternion);
+  fly.vel.set(0,0,0);fly.gv.set(0,0,0);
+  fly.spawnPos.copy(fly.pos);fly.spawnQ.copy(fly.q);
+  fly.thr=0.25;fly.jx=0;fly.jy=0;
+  setThrUI();
+  camera.fov=75;camera.updateProjectionMatrix();
+  dust.visible=true;
+  document.body.classList.add('flying');
+  flyMsg('Cockpit online. Left stick steers, right slider is throttle, round buttons roll.');
+}
+function exitFly(){
+  const f=new THREE.Vector3(0,0,-1).applyQuaternion(fly.q);
+  camera.up.set(0,1,0).applyQuaternion(fly.q);
+  camera.position.copy(fly.pos);
+  controls.target.copy(fly.pos).addScaledVector(f,30);
+  camera.fov=60;camera.updateProjectionMatrix();
+  controls.update();
+  mode='place';
+  dust.visible=false;
+  document.body.classList.remove('flying');
+  markPal();showHint();
+}
+function respawn(){
+  fly.pos.copy(fly.spawnPos);fly.q.copy(fly.spawnQ);
+  fly.vel.set(0,0,0);fly.gv.set(0,0,0);
+}
+const dE=new THREE.Euler(),dQ=new THREE.Quaternion(),fwdS=new THREE.Vector3(),tmpS=new THREE.Vector3();
+const LABEL={ast:'ASTEROID',planet:'PLANET',giant:'GAS GIANT',star:'STAR',bh:'BLACK HOLE'};
+function updateDust(){
+  const L2=DUST_L*2,p=fly.pos;
+  for(let i=0;i<DUST_N;i++){
+    const k=i*3;
+    let d=dustBase[k]-p.x;d-=L2*Math.round(d/L2);dustPos[k]=p.x+d;
+    d=dustBase[k+1]-p.y;d-=L2*Math.round(d/L2);dustPos[k+1]=p.y+d;
+    d=dustBase[k+2]-p.z;d-=L2*Math.round(d/L2);dustPos[k+2]=p.z+d;
+  }
+  dustGeo.attributes.position.needsUpdate=true;
+}
+function updateFly(dt){
+  const k=fly.keys;
+  let jx=fly.jx,jy=fly.jy,roll=fly.rollR-fly.rollL;
+  if(k.ArrowLeft||k.a)jx-=1;
+  if(k.ArrowRight||k.d)jx+=1;
+  if(k.ArrowUp||k.w)jy+=1;
+  if(k.ArrowDown||k.s)jy-=1;
+  if(k.q)roll-=1;
+  if(k.e)roll+=1;
+  if(k.Shift){fly.thr=Math.min(1,fly.thr+0.5*dt);setThrUI();}
+  if(k.Control){fly.thr=Math.max(0,fly.thr-0.5*dt);setThrUI();}
+  jx=Math.max(-1,Math.min(1,jx));
+  jy=Math.max(-1,Math.min(1,jy));
+  roll=Math.max(-1,Math.min(1,roll));
+  const sh=v=>Math.sign(v)*Math.pow(Math.abs(v),1.5);
+  dE.set(sh(jy)*(fly.inv?-1:1)*1.5*dt,-sh(jx)*1.4*dt,-roll*1.6*dt,'XYZ');
+  dQ.setFromEuler(dE);
+  fly.q.multiply(dQ).normalize();
+  fwdS.set(0,0,-1).applyQuaternion(fly.q);
+  const speed=90*fly.thr*fly.thr;
+  tmpS.copy(fwdS).multiplyScalar(speed);
+  fly.vel.lerp(tmpS,1-Math.exp(-2.5*dt));
+  if(fly.grav){
+    for(const b of bodies){
+      const dx=b.x-fly.pos.x,dy=b.y-fly.pos.y,dz=b.z-fly.pos.z;
+      const r2=dx*dx+dy*dy+dz*dz+0.5,inv=G*b.m/(r2*Math.sqrt(r2));
+      fly.gv.x+=dx*inv*dt;fly.gv.y+=dy*inv*dt;fly.gv.z+=dz*inv*dt;
+    }
+    if(fly.gv.length()>120)fly.gv.setLength(120);
+  }else fly.gv.multiplyScalar(Math.exp(-3*dt));
+  fly.pos.x+=(fly.vel.x+fly.gv.x)*dt;
+  fly.pos.y+=(fly.vel.y+fly.gv.y)*dt;
+  fly.pos.z+=(fly.vel.z+fly.gv.z)*dt;
+  let nb=null,nd=1e9;
+  for(const b of bodies){
+    const dx=fly.pos.x-b.x,dy=fly.pos.y-b.y,dz=fly.pos.z-b.z;
+    const d=Math.sqrt(dx*dx+dy*dy+dz*dz),lim=b.r*1.25+0.4;
+    if(d-b.r<nd){nd=d-b.r;nb=b;}
+    if(d<lim){
+      if(b.type==='star'||b.type==='bh'){
+        flyMsg(b.type==='bh'?'Swallowed by the black hole! Respawning...':'Burned up in a star! Respawning...');
+        respawn();
+        break;
+      }
+      tmpS.set(dx,dy,dz).multiplyScalar(1/(d||1));
+      fly.pos.set(b.x,b.y,b.z).addScaledVector(tmpS,lim);
+      const vn=fly.vel.dot(tmpS);
+      if(vn<0)fly.vel.addScaledVector(tmpS,-1.6*vn);
+      fly.gv.set(0,0,0);
+      flyMsg('Bump! Too close to the '+(LABEL[b.type]||'body').toLowerCase()+'.');
+    }
+  }
+  camera.position.copy(fly.pos);
+  camera.quaternion.copy(fly.q);
+  updateDust();
+  flyT+=dt;
+  if(flyT>0.1){
+    flyT=0;
+    const spd=tmpS.copy(fly.vel).add(fly.gv).length();
+    hudEl.innerHTML='SPD '+spd.toFixed(0)+' &nbsp; THR '+Math.round(fly.thr*100)+'%<br>'+(nb?'NEAR '+(LABEL[nb.type]||'BODY')+' '+Math.max(0,nd).toFixed(1):'NO BODIES')+' &nbsp; GRAV '+(fly.grav?'ON':'OFF');
+  }
+}
+/* ---------- end FLY MODE ---------- */
+
 addEventListener('resize',()=>{
   camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();
   renderer.setSize(innerWidth,innerHeight);
@@ -699,12 +937,16 @@ function loop(){
   pGeo.attributes.position.needsUpdate=true;
   pGeo.attributes.color.needsUpdate=true;
   pGeo.setDrawRange(0,count);
-  if(followBody){
-    const old=controls.target.clone();
-    controls.target.lerp(new THREE.Vector3(followBody.x,followBody.y,followBody.z),0.15);
-    camera.position.add(controls.target.clone().sub(old));
+  if(mode==='fly'){
+    updateFly(real);
+  }else{
+    if(followBody){
+      const old=controls.target.clone();
+      controls.target.lerp(new THREE.Vector3(followBody.x,followBody.y,followBody.z),0.15);
+      camera.position.add(controls.target.clone().sub(old));
+    }
+    controls.update();
   }
-  controls.update();
   statT+=real;
   if(statT>0.3){statT=0;statEl.textContent='bodies '+bodies.length+'  particles '+count;}
   renderer.render(scene,camera);
