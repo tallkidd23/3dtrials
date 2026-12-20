@@ -15,7 +15,7 @@
     var a=await fetch('space.html'+v,{cache:'no-store'});
     if(!a.ok)throw new Error('space.html '+a.status);
     var html=await a.text();
-    var auto='<scr'+'ipt>(function(){if(location.search.indexOf("fly=1")<0)return;var n=0;var iv=setInterval(function(){n++;var bs=document.querySelectorAll("#top .b");var f=null;for(var i=0;i<bs.length;i++){if(bs[i].textContent==="FLY")f=bs[i];}if(f){clearInterval(iv);setTimeout(function(){f.click();},800);}if(n>120)clearInterval(iv);},150);})();</scr'+'ipt>';
+    var auto='<scr'+'ipt>(function(){if(location.search.indexOf("fly=1")<0)return;var mpOn=location.search.indexOf("mp=1")>=0;var n=0;var iv=setInterval(function(){n++;var bs=document.querySelectorAll("#top .b");var f=null,m=null;for(var i=0;i<bs.length;i++){var t=bs[i].textContent;if(t==="FLY")f=bs[i];if(t==="MULTI")m=bs[i];}if(f&&m){clearInterval(iv);if(mpOn)setTimeout(function(){m.click();},600);setTimeout(function(){f.click();},mpOn?2800:800);}if(n>120)clearInterval(iv);},150);})();</scr'+'ipt>';
     var i=html.lastIndexOf('</'+'body>');
     if(i<0)i=html.length;
     html=html.slice(0,i)+auto+html.slice(i);

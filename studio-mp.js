@@ -2,8 +2,9 @@
 'use strict';
 const SB_URL='https://ocmywrzxxwtwmmpdimyz.supabase.co';
 const SB_KEY='sb_publishable_TF6zUmD0g6B8BAhgZWVSCA_5IQvMm7h';
-const MP={want:false,on:false,sb:null,ch:null,id:Math.random().toString(36).slice(2,8),name:'',room:'',host:true,t0:0,remotes:new Map(),pilots:1,others:[],n:0,known:new Map(),dead:new Map(),lastSky:-1,lastWorld:0,lastPos:0,lastSent:{f:-1,x:0,z:0,w:0,d:0,a:''},fromRemote:false,locked:false};
+const MP={want:false,on:false,sb:null,ch:null,id:Math.random().toString(36).slice(2,8),name:'',room:'',host:true,t0:0,remotes:new Map(),pilots:1,others:[],n:0,known:new Map(),dead:new Map(),lastSky:-1,lastWorld:0,lastPos:0,lastSent:{f:-1,x:0,z:0,w:0,d:0,a:'',s:0},fromRemote:false,locked:false};
 window.__lcMe=()=>MP.id;
+window.__lcRoom=()=>MP.on?MP.room:'';
 const r2=v=>Math.round(v*100)/100;
 function nid(){return MP.id+'-'+(MP.n++);}
 function hueOf(id){let h=0;for(let i=0;i<id.length;i++)h=(h*31+id.charCodeAt(i))%360;return h;}
@@ -181,7 +182,7 @@ function makeAvatar(id,name){
   const lab=mkLabel(name||'Player','#000a','#fff',256,64,30);
   g.add(lab);
   scene.add(g);
-  return {g:g,body:body,mark:mark,lab:lab,say:null,sayT:0,tp:new THREE.Vector3(),ty:0,f:0,d:0,seen:0,first:true,name:name||'Player',hue:hue,av:'person'};
+  return {g:g,body:body,mark:mark,lab:lab,say:null,sayT:0,tp:new THREE.Vector3(),ty:0,f:0,d:0,s:0,seen:0,first:true,name:name||'Player',hue:hue,av:'person'};
 }
 function onPos(p){
   if(!p||p.i===MP.id)return;
@@ -195,6 +196,7 @@ function onPos(p){
   if(av!==a.av)setAvBody(a,av);
   a.f=p.f?1:0;
   a.d=p.d?1:0;
+  a.s=p.s?1:0;
   a.tp.set(p.x,0,p.z);
   a.ty=(p.w||0)+Math.PI;
   if(a.first){a.g.position.copy(a.tp);a.g.rotation.y=a.ty;a.first=false;}
@@ -233,7 +235,7 @@ function updateRemotes(dt,now){
     a.body.visible=!!a.f&&!a.d;
     a.mark.visible=!a.f;
     const inf=(window.__lcAvatarInfo&&window.__lcAvatarInfo(a.av))||{h:1.75};
-    if(a.f)a.body.position.y=dist>0.03?Math.abs(Math.sin(now*0.012))*0.04*(inf.sc||1):0;
+    if(a.f)a.body.position.y=(dist>0.03?Math.abs(Math.sin(now*0.012))*0.04*(inf.sc||1):0)-(a.s?0.42*(inf.sc||1):0);
     else{a.mark.position.y=1.5+Math.sin(now*0.004)*0.12;a.mark.rotation.y+=dt*2;}
     const d=camera.position.distanceTo(a.g.position);
     const h=Math.max(0.35,d*0.04);
@@ -253,19 +255,19 @@ function updateRemotes(dt,now){
   }
 }
 function sendPos(now){
-  let f,x,z,w=0,dv=0;
+  let f,x,z,w=0,dv=0,sv=0;
   const av=window.__lcAvatar||'person';
   const dr=window.__lcDrive;
-  if(dr){f=1;x=dr.x;z=dr.z;w=dr.w;dv=1;}
+  if(dr){f=1;x=dr.x;z=dr.z;w=dr.w;if(dr.s){sv=1;}else{dv=1;}}
   else if(playing){f=1;x=camera.position.x;z=camera.position.z;w=yaw;}
   else{f=0;x=controls.target.x;z=controls.target.z;}
   const ls=MP.lastSent;
-  const moved=f!==ls.f||dv!==ls.d||av!==ls.a||Math.abs(x-ls.x)>0.03||Math.abs(z-ls.z)>0.03||Math.abs(w-ls.w)>0.03;
+  const moved=f!==ls.f||dv!==ls.d||sv!==ls.s||av!==ls.a||Math.abs(x-ls.x)>0.03||Math.abs(z-ls.z)>0.03||Math.abs(w-ls.w)>0.03;
   const iv=moved?(MP.pilots<=3?200:350):1000;
   if(now-MP.lastPos<iv)return;
   MP.lastPos=now;
-  MP.lastSent={f:f,x:x,z:z,w:w,d:dv,a:av};
-  send('pos',{i:MP.id,n:MP.name,f:f,d:dv,a:av,x:r2(x),z:r2(z),w:r2(w)});
+  MP.lastSent={f:f,x:x,z:z,w:w,d:dv,a:av,s:sv};
+  send('pos',{i:MP.id,n:MP.name,f:f,d:dv,s:sv,a:av,x:r2(x),z:r2(z),w:r2(w)});
 }
 
 /* ----- connection ----- */
@@ -337,6 +339,9 @@ async function connect(){
   ch.on('broadcast',{event:'pos'},m=>onPos(m.payload));
   ch.on('broadcast',{event:'say'},m=>onSay(m.payload));
   ch.on('broadcast',{event:'fx'},m=>{const p=m.payload;if(p&&p.i!==MP.id&&window.__lcFx)window.__lcFx(p);});
+  ['seat','rk'].forEach(ev=>{
+    ch.on('broadcast',{event:ev},m=>{const p=m.payload;if(p&&p.i!==MP.id&&window.__lcRecv)window.__lcRecv(ev,p);});
+  });
   ch.on('presence',{event:'sync'},()=>updatePilots());
   ch.on('presence',{event:'join'},p=>{if(MP.host&&p.key!==MP.id)setTimeout(sendWorld,500);});
   ch.on('presence',{event:'leave'},p=>{dropAvatar(p.key);});
