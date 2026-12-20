@@ -290,6 +290,15 @@ const MENUS=[
   {n:'People',keys:['man','woman','kid']},
   {n:'Props',keys:['fence','bench','lamp','solar','fire','rocket']}
 ];
+(window.__lcDropMenus||[]).forEach(n=>{const i=MENUS.findIndex(m=>m.n===n);if(i>=0)MENUS.splice(i,1);});
+(window.__lcMenus||[]).forEach(m=>{
+  const i=MENUS.findIndex(x=>x.n===m.n);
+  const entry={n:m.n,keys:m.keys};
+  if(i>=0)MENUS[i]=entry;else{
+    const pi=MENUS.findIndex(x=>x.n==='People');
+    MENUS.splice(pi>=0?pi:MENUS.length,0,entry);
+  }
+});
 MENUS.forEach(m=>{
   if(m.shapes){
     m.items=SHAPE_IDS.map(id=>({v:id,t:SHP[id].e+' '+SHP[id].n}));
@@ -332,10 +341,10 @@ selCat.value='Nature';
 fillItems();
 selItem.value='pine';
 
-/* items saved in a previous co-op session use keys added here, so reload them */
+/* items saved in a previous co-op session use keys added by the add-on files, so reload them */
 try{
   const d=JSON.parse(localStorage.getItem(KEY)||'null');
-  if(d&&d.items&&d.items.some(r=>NEW.has(r.k))){
+  if(d&&d.items&&d.items.some(r=>CAT[r.k]&&LIST.indexOf(r.k)<0)){
     restore(d.items);
     hist[hi]=snap();
   }
