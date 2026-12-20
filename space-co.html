@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>Space Launch - Last Call Bar Tapper</title>
+<style>html,body{margin:0;height:100%;background:#000;font-family:monospace}#m{padding:20px;color:#9fc5ff}</style>
+</head>
+<body>
+<div id="m">Loading space...</div>
+<script>
+(async function(){
+  try{
+    var v='?v='+Date.now();
+    var a=await fetch('space.html'+v,{cache:'no-store'});
+    if(!a.ok)throw new Error('space.html '+a.status);
+    var html=await a.text();
+    var auto='<scr'+'ipt>(function(){if(location.search.indexOf("fly=1")<0)return;var n=0;var iv=setInterval(function(){n++;var bs=document.querySelectorAll("#top .b");var f=null;for(var i=0;i<bs.length;i++){if(bs[i].textContent==="FLY")f=bs[i];}if(f){clearInterval(iv);setTimeout(function(){f.click();},800);}if(n>120)clearInterval(iv);},150);})();</scr'+'ipt>';
+    var i=html.lastIndexOf('</'+'body>');
+    if(i<0)i=html.length;
+    html=html.slice(0,i)+auto+html.slice(i);
+    html=html.replace('<title>Space Sandbox','<title>Space Launch');
+    document.open();
+    document.write(html);
+    document.close();
+  }catch(e){
+    document.getElementById('m').textContent='Could not load space: '+e;
+  }
+})();
+</script>
+</body>
+</html>
