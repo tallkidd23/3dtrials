@@ -2,7 +2,7 @@
 'use strict';
 const SB_URL='https://ocmywrzxxwtwmmpdimyz.supabase.co';
 const SB_KEY='sb_publishable_TF6zUmD0g6B8BAhgZWVSCA_5IQvMm7h';
-const MP={want:false,on:false,sb:null,ch:null,id:Math.random().toString(36).slice(2,8),name:'',room:'',host:true,t0:0,remotes:new Map(),pilots:1,others:[],n:0,known:new Map(),dead:new Map(),lastSky:-1,lastWorld:0,lastPos:0,lastSent:{f:-1,x:0,z:0,w:0},fromRemote:false,locked:false};
+const MP={want:false,on:false,sb:null,ch:null,id:Math.random().toString(36).slice(2,8),name:'',room:'',host:true,t0:0,remotes:new Map(),pilots:1,others:[],n:0,known:new Map(),dead:new Map(),lastSky:-1,lastWorld:0,lastPos:0,lastSent:{f:-1,x:0,z:0,w:0,d:0},fromRemote:false,locked:false};
 const r2=v=>Math.round(v*100)/100;
 function nid(){return MP.id+'-'+(MP.n++);}
 function hueOf(id){let h=0;for(let i=0;i<id.length;i++)h=(h*31+id.charCodeAt(i))%360;return h;}
@@ -70,12 +70,38 @@ function applyRec(r){
     o.userData.id=id;
   }else{
     if(now-(o.userData.touch||0)<2500)return;
-    o.position.x=r[2];o.position.z=r[3];
-    o.rotation.y=r[4];
-    o.scale.setScalar(r[5]);
+    const u=o.userData;
+    if(CAT[u.k]&&CAT[u.k].drive){
+      if(Math.abs(o.position.x-r[2])>0.001||Math.abs(o.position.z-r[3])>0.001)u.rmT=now;
+      u.tx=r[2];u.tz=r[3];u.tr=r[4];
+      o.scale.setScalar(r[5]);
+      if(Math.hypot(o.position.x-r[2],o.position.z-r[3])>8){o.position.x=r[2];o.position.z=r[3];o.rotation.y=r[4];}
+    }else{
+      o.position.x=r[2];o.position.z=r[3];
+      o.rotation.y=r[4];
+      o.scale.setScalar(r[5]);
+    }
     if(sel===o&&selBox)selBox.setFromObject(o);
   }
   MP.known.set(id,rec(o).join('|'));
+}
+function smoothVehicles(dt){
+  const k=1-Math.exp(-9*dt);
+  for(const o of objs){
+    const u=o.userData;
+    if(u.tx===undefined||o===window.__lcDriveObj)continue;
+    const dx=u.tx-o.position.x,dz=u.tz-o.position.z;
+    const da=((u.tr-o.rotation.y+Math.PI*3)%(Math.PI*2))-Math.PI;
+    if(Math.abs(dx)<0.002&&Math.abs(dz)<0.002&&Math.abs(da)<0.002){
+      if(o.position.x!==u.tx||o.position.z!==u.tz){
+        o.position.x=u.tx;o.position.z=u.tz;o.rotation.y=u.tr;
+        if(MP.on)MP.known.set(u.id,rec(o).join('|'));
+      }
+      continue;
+    }
+    o.position.x+=dx*k;o.position.z+=dz*k;o.rotation.y+=da*k;
+    if(MP.on)MP.known.set(u.id,rec(o).join('|'));
+  }
 }
 function rmObj(id){
   const o=findObj(id);
@@ -133,7 +159,7 @@ function makeAvatar(id,name){
   const lab=mkLabel(name||'Player','#000a','#fff',256,64,30);
   g.add(lab);
   scene.add(g);
-  return {g:g,body:body,mark:mark,lab:lab,say:null,sayT:0,tp:new THREE.Vector3(),ty:0,f:0,seen:0,first:true,name:name||'Player'};
+  return {g:g,body:body,mark:mark,lab:lab,say:null,sayT:0,tp:new THREE.Vector3(),ty:0,f:0,d:0,seen:0,first:true,name:name||'Player'};
 }
 function onPos(p){
   if(!p||p.i===MP.id)return;
@@ -144,6 +170,7 @@ function onPos(p){
     a.lab=mkLabel(p.n,'#000a','#fff',256,64,30);a.g.add(a.lab);
   }
   a.f=p.f?1:0;
+  a.d=p.d?1:0;
   a.tp.set(p.x,0,p.z);
   a.ty=(p.w||0)+Math.PI;
   if(a.first){a.g.position.copy(a.tp);a.g.rotation.y=a.ty;a.first=false;}
@@ -182,13 +209,13 @@ function updateRemotes(dt,now){
     a.g.position.lerp(a.tp,k);
     let da=((a.ty-a.g.rotation.y+Math.PI*3)%(Math.PI*2))-Math.PI;
     a.g.rotation.y+=da*k;
-    a.body.visible=!!a.f;
+    a.body.visible=!!a.f&&!a.d;
     a.mark.visible=!a.f;
     if(a.f)a.body.position.y=dist>0.03?Math.abs(Math.sin(now*0.012))*0.04:0;
     else{a.mark.position.y=1.5+Math.sin(now*0.004)*0.12;a.mark.rotation.y+=dt*2;}
     const d=camera.position.distanceTo(a.g.position);
     const h=Math.max(0.35,d*0.04);
-    const topY=a.f?1.7:2.0;
+    const topY=a.f?(a.d?2.2:1.7):2.0;
     tmpV.set(0,topY+h*0.6,0).applyQuaternion(a.g.quaternion.clone().invert());
     a.lab.position.copy(tmpV);
     a.lab.scale.set(h*a.lab.userData.ar,h,1);
@@ -204,16 +231,18 @@ function updateRemotes(dt,now){
   }
 }
 function sendPos(now){
-  let f,x,z,w=0;
-  if(playing){f=1;x=camera.position.x;z=camera.position.z;w=yaw;}
+  let f,x,z,w=0,dv=0;
+  const dr=window.__lcDrive;
+  if(dr){f=1;x=dr.x;z=dr.z;w=dr.w;dv=1;}
+  else if(playing){f=1;x=camera.position.x;z=camera.position.z;w=yaw;}
   else{f=0;x=controls.target.x;z=controls.target.z;}
   const ls=MP.lastSent;
-  const moved=f!==ls.f||Math.abs(x-ls.x)>0.03||Math.abs(z-ls.z)>0.03||Math.abs(w-ls.w)>0.03;
+  const moved=f!==ls.f||dv!==ls.d||Math.abs(x-ls.x)>0.03||Math.abs(z-ls.z)>0.03||Math.abs(w-ls.w)>0.03;
   const iv=moved?(MP.pilots<=3?200:350):1000;
   if(now-MP.lastPos<iv)return;
   MP.lastPos=now;
-  MP.lastSent={f:f,x:x,z:z,w:w};
-  send('pos',{i:MP.id,n:MP.name,f:f,x:r2(x),z:r2(z),w:r2(w)});
+  MP.lastSent={f:f,x:x,z:z,w:w,d:dv};
+  send('pos',{i:MP.id,n:MP.name,f:f,d:dv,x:r2(x),z:r2(z),w:r2(w)});
 }
 
 /* ----- connection ----- */
@@ -353,8 +382,9 @@ function tick(){
     sendPos(now);
     if(MP.host&&now-MP.lastWorld>12000)sendWorld();
   }
+  smoothVehicles(dt);
   updateRemotes(dt,now);
-  chatBtn.style.display=(MP.on&&playing)?'flex':'none';
+  chatBtn.style.display=(MP.on&&playing&&!window.__lcDrive)?'flex':'none';
 }
 tick();
 
