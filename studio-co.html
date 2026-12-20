@@ -12,16 +12,20 @@
 (async function(){
   try{
     var v='?v='+Date.now();
-    var a=await fetch('studio.html'+v,{cache:'no-store'});
-    if(!a.ok)throw new Error('studio.html '+a.status);
-    var html=await a.text();
-    var files=['studio-animals.js','studio-crew.js','studio-extras.js','studio-drive.js','studio-avatars.js','studio-rocket.js','studio-mp.js'];
-    var inj='';
-    for(var k=0;k<files.length;k++){
-      var b=await fetch(files[k]+v,{cache:'no-store'});
-      if(!b.ok)throw new Error(files[k]+' '+b.status);
-      inj+='\n'+(await b.text())+'\n';
+    var names=['studio-animals.js','studio-crew.js','studio-extras.js','studio-drive.js','studio-avatars.js','studio-rocket.js','studio-mp.js','studio-check.js'];
+    var reqs=[fetch('studio.html'+v,{cache:'no-store'})].concat(names.map(function(n){return fetch(n+v,{cache:'no-store'}).catch(function(){return null;});}));
+    var res=await Promise.all(reqs);
+    if(!res[0]||!res[0].ok)throw new Error('studio.html '+(res[0]?res[0].status:'offline'));
+    var html=await res[0].text();
+    var errs=[],inj='';
+    for(var k=0;k<names.length;k++){
+      var r=res[k+1],n=names[k];
+      if(!r||!r.ok){errs.push(n+': could not load');continue;}
+      var code=await r.text();
+      try{new Function(code);}catch(e){errs.push(n+': syntax error ('+e.message+')');continue;}
+      inj+='\ntry{\n'+code+'\n;(window.__lcOK=window.__lcOK||{})['+JSON.stringify(n)+']=1;\n}catch(e){(window.__lcErr=window.__lcErr||[]).push('+JSON.stringify(n)+'+": "+(e&&e.message));}\n';
     }
+    inj='\nwindow.__lcOK=window.__lcOK||{};window.__lcErr='+JSON.stringify(errs)+';window.__lcNames='+JSON.stringify(names)+';\n'+inj;
     var i=html.lastIndexOf('</'+'script>');
     if(i<0)throw new Error('studio.html has no script end');
     html=html.slice(0,i)+inj+html.slice(i);
