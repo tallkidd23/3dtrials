@@ -15,7 +15,7 @@
     var a=await fetch('studio.html'+v,{cache:'no-store'});
     if(!a.ok)throw new Error('studio.html '+a.status);
     var html=await a.text();
-    var files=['studio-animals.js','studio-extras.js','studio-drive.js','studio-mp.js'];
+    var files=['studio-animals.js','studio-extras.js','studio-drive.js','studio-avatars.js','studio-mp.js'];
     var inj='';
     for(var k=0;k<files.length;k++){
       var b=await fetch(files[k]+v,{cache:'no-store'});
