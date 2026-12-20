@@ -15,12 +15,16 @@
     var a=await fetch('studio.html'+v,{cache:'no-store'});
     if(!a.ok)throw new Error('studio.html '+a.status);
     var html=await a.text();
-    var b=await fetch('studio-mp.js'+v,{cache:'no-store'});
-    if(!b.ok)throw new Error('studio-mp.js '+b.status);
-    var mp=await b.text();
+    var files=['studio-extras.js','studio-mp.js'];
+    var inj='';
+    for(var k=0;k<files.length;k++){
+      var b=await fetch(files[k]+v,{cache:'no-store'});
+      if(!b.ok)throw new Error(files[k]+' '+b.status);
+      inj+='\n'+(await b.text())+'\n';
+    }
     var i=html.lastIndexOf('</'+'script>');
     if(i<0)throw new Error('studio.html has no script end');
-    html=html.slice(0,i)+'\n'+mp+'\n'+html.slice(i);
+    html=html.slice(0,i)+inj+html.slice(i);
     html=html.replace('<title>Studio','<title>Studio Co-op');
     document.open();
     document.write(html);
