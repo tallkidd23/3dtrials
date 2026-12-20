@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>Dolores Park Co-op</title>
+<style>html,body{margin:0;height:100%;background:#000}#m{padding:20px;color:#cfe6ff;font-family:monospace}</style>
+</head>
+<body>
+<div id="m">Loading Dolores Park co-op...</div>
+<script>
+(async function(){
+  try{
+    var v='?v='+Date.now();
+    var a=await fetch('dolores-park.html'+v,{cache:'no-store'});
+    if(!a.ok)throw new Error('dolores-park.html '+a.status);
+    var html=await a.text();
+    var b=await fetch('dolores-mp.js'+v,{cache:'no-store'});
+    if(!b.ok)throw new Error('dolores-mp.js '+b.status);
+    var mp=await b.text();
+    var i=html.lastIndexOf('</'+'script>');
+    if(i<0)throw new Error('no script end in dolores-park.html');
+    html=html.slice(0,i)+'\n'+mp+'\n'+html.slice(i);
+    html=html.replace('<title>Mission Dolores Park','<title>Dolores Park Co-op');
+    document.open();
+    document.write(html);
+    document.close();
+  }catch(e){
+    document.getElementById('m').textContent='Could not load Dolores Park co-op: '+e;
+  }
+})();
+</script>
+</body>
+</html>
