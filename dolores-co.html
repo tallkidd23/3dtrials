@@ -12,15 +12,23 @@
 (async function(){
   try{
     var v='?v='+Date.now();
-    var a=await fetch('dolores-park.html'+v,{cache:'no-store'});
-    if(!a.ok)throw new Error('dolores-park.html '+a.status);
-    var html=await a.text();
-    var b=await fetch('dolores-mp.js'+v,{cache:'no-store'});
-    if(!b.ok)throw new Error('dolores-mp.js '+b.status);
-    var mp=await b.text();
+    var names=['dolores-skate.js','dolores-mp.js'];
+    var reqs=[fetch('dolores-park.html'+v,{cache:'no-store'})].concat(names.map(function(n){return fetch(n+v,{cache:'no-store'}).catch(function(){return null;});}));
+    var res=await Promise.all(reqs);
+    if(!res[0]||!res[0].ok)throw new Error('dolores-park.html '+(res[0]?res[0].status:'offline'));
+    var html=await res[0].text();
+    var errs=[],inj='';
+    for(var k=0;k<names.length;k++){
+      var r=res[k+1],n=names[k];
+      if(!r||!r.ok){errs.push(n+': could not load');continue;}
+      var code=await r.text();
+      try{new Function(code);}catch(e){errs.push(n+': syntax error ('+e.message+')');continue;}
+      inj+='\ntry{\n'+code+'\n}catch(e){(window.__lcErr=window.__lcErr||[]).push('+JSON.stringify(n)+'+": "+(e&&e.message));}\n';
+    }
+    inj='\nwindow.__lcErr='+JSON.stringify(errs)+';\n'+inj+'\n(function(){var e=window.__lcErr;if(!e||!e.length)return;var b=document.createElement("div");b.style.cssText="position:fixed;left:8px;right:8px;top:8px;z-index:99;padding:8px 10px;border-radius:10px;font:11px monospace;background:#7a1010f0;color:#fff;word-break:break-word";b.textContent="CO-OP CHECK: "+e.join(" | ")+" (tap to hide)";b.onclick=function(){b.style.display="none";};document.body.appendChild(b);})();\n';
     var i=html.lastIndexOf('</'+'script>');
     if(i<0)throw new Error('no script end in dolores-park.html');
-    html=html.slice(0,i)+'\n'+mp+'\n'+html.slice(i);
+    html=html.slice(0,i)+inj+html.slice(i);
     html=html.replace('<title>Mission Dolores Park','<title>Dolores Park Co-op');
     document.open();
     document.write(html);
