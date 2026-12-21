@@ -1,0 +1,378 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>Groove - Gravity Well Prototype</title>
+<style>
+  html,body{margin:0;height:100%;overflow:hidden;background:#000805;font-family:monospace;touch-action:none;-webkit-user-select:none;user-select:none}
+  canvas{display:block;touch-action:none}
+  #err{position:fixed;top:10px;left:10px;right:10px;background:#f00c;color:#fff;padding:10px;font-size:12px;z-index:99;display:none;word-break:break-all}
+  .b{display:flex;align-items:center;justify-content:center;border:2px solid #2bd46a99;background:#02140bd9;color:#7dffa0;border-radius:22px;font-size:12px;padding:0 12px;height:40px;min-width:44px;touch-action:manipulation;cursor:pointer;flex:0 0 auto;font-weight:bold}
+  .b.on{background:#2bd46a;color:#02140b}
+  #top{position:fixed;left:8px;right:8px;top:calc(8px + env(safe-area-inset-top));z-index:5;display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+  #speed{position:fixed;left:12px;top:calc(60px + env(safe-area-inset-top));color:#7dffa0;font-size:22px;font-weight:bold;text-shadow:0 0 8px #0f6;z-index:5;pointer-events:none;line-height:1.2}
+  #speed small{font-size:11px;opacity:.8;display:block}
+  #cue{position:fixed;left:50%;transform:translateX(-50%);top:calc(60px + env(safe-area-inset-top));z-index:5;pointer-events:none;text-align:center;color:#7dffa0;font-weight:bold;font-size:20px;text-shadow:0 0 10px #0f6;min-width:130px}
+  #cue small{display:block;font-size:11px;opacity:.85;margin-top:2px}
+  .bar{position:fixed;height:8px;border-radius:4px;border:1px solid #2bd46a88;background:#02140b99;overflow:hidden;z-index:5;pointer-events:none}
+  .bar i{display:block;height:100%;width:0;background:#2bd46a}
+  #gbar{left:12px;top:calc(124px + env(safe-area-inset-top));width:110px}
+  #lbar{left:12px;top:calc(138px + env(safe-area-inset-top));width:110px}
+  #gbar i{background:#ffd54a}
+  #lbar i{background:#4aa8ff}
+  #glab{position:fixed;left:12px;top:calc(104px + env(safe-area-inset-top));color:#ffd54a;font-size:11px;z-index:5;pointer-events:none}
+  .ctl{position:fixed;z-index:6;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:bold;touch-action:none;border:2px solid #2bd46acc;background:#02140bd9;color:#7dffa0}
+  #bL{left:14px;bottom:calc(30px + env(safe-area-inset-bottom));width:80px;height:80px;font-size:30px}
+  #bR{left:108px;bottom:calc(30px + env(safe-area-inset-bottom));width:80px;height:80px;font-size:30px}
+  #bP{right:16px;bottom:calc(30px + env(safe-area-inset-bottom));width:116px;height:116px;font-size:18px;background:#0b5a2b;color:#d8ffe4}
+  #bP.on{background:#2bd46a;color:#02140b}
+  #msg{position:fixed;left:50%;top:44%;transform:translate(-50%,-50%);width:78vw;max-width:420px;z-index:9;background:#02140bf0;border:2px solid #2bd46a;border-radius:14px;padding:14px 16px;color:#b8ffd0;font-size:14px;line-height:1.5;text-align:center}
+</style>
+<script>
+window.onerror=function(msg,src,line,col){var e=document.getElementById('err');if(e){e.style.display='block';e.textContent='Error: '+msg+' ('+line+':'+col+')';}};
+</script>
+<script type="importmap">
+{"imports":{"three":"https://unpkg.com/three@0.160.0/build/three.module.js"}}
+</script>
+</head>
+<body>
+<div id="err"></div>
+<div id="top"></div>
+<div id="speed"><span id="spv">0</span><small>SPEED</small></div>
+<div id="cue"><span id="cuet">GLIDE</span><small id="cues"></small></div>
+<div id="glab">GROOVE</div>
+<div class="bar" id="gbar"><i id="gfill"></i></div>
+<div class="bar" id="lbar"><i id="lfill"></i></div>
+<div class="ctl" id="bL">&#9664;</div>
+<div class="ctl" id="bR">&#9654;</div>
+<div class="ctl" id="bP">PUMP</div>
+<div id="msg">
+<b>GROOVE: pump the well</b><br>
+HOLD <b>PUMP</b> as you drop into the bottom of the bowl. RELEASE as you climb the wall or cross a crest. Repeat in rhythm and your speed grows with no engine.<br><br>
+Tap <b>AUTO</b> to watch the perfect rhythm. Hit the rim fast enough and you fly out of the well.<br><br>
+<i>Tap to start</i>
+</div>
+<script type="module">
+import * as THREE from 'three';
+
+const isTouch=matchMedia('(pointer:coarse)').matches||('ontouchstart' in window);
+const renderer=new THREE.WebGLRenderer({antialias:!isTouch});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+renderer.setSize(innerWidth,innerHeight);
+document.body.appendChild(renderer.domElement);
+const scene=new THREE.Scene();
+scene.background=new THREE.Color(0x000805);
+const camera=new THREE.PerspectiveCamera(65,innerWidth/innerHeight,0.1,700);
+addEventListener('resize',()=>{renderer.setSize(innerWidth,innerHeight);camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();});
+
+/* ---------- the field: sum of gravity wells plus optional ring waves ---------- */
+const WELLS=[
+  {x:0,z:0,A:14,R:14},
+  {x:52,z:8,A:12,R:12},
+  {x:20,z:-55,A:16,R:16}
+];
+let nWells=1,waveAmp=0,T=0;
+const WAVE_A=0.8,WAVE_L=18,WAVE_T=3.5,WAVE_FALL=60;
+function H(x,z,t){
+  let h=0;
+  for(let i=0;i<nWells;i++){
+    const w=WELLS[i],dx=x-w.x,dz=z-w.z,R2=w.R*w.R;
+    h-=w.A*R2/(dx*dx+dz*dz+R2);
+  }
+  if(waveAmp>0){
+    const dx=x-WELLS[0].x,dz=z-WELLS[0].z,r=Math.sqrt(dx*dx+dz*dz);
+    h+=waveAmp*Math.sin(6.2832*(r/WAVE_L-t/WAVE_T))*Math.exp(-r/WAVE_FALL);
+  }
+  return h;
+}
+const U={
+  uTime:{value:0},
+  uN:{value:1},
+  uWave:{value:0},
+  uW:{value:WELLS.map(w=>new THREE.Vector4(w.x,w.z,w.A,w.R))}
+};
+const GLSL_H=`
+uniform float uTime;uniform float uN;uniform float uWave;uniform vec4 uW[3];
+float H(vec2 p){
+  float h=0.0;
+  for(int i=0;i<3;i++){
+    if(float(i)<uN){
+      vec2 d=p-uW[i].xy;float R2=uW[i].w*uW[i].w;
+      h-=uW[i].z*R2/(dot(d,d)+R2);
+    }
+  }
+  vec2 d0=p-uW[0].xy;float r=length(d0);
+  h+=uWave*sin(6.2832*(r/${WAVE_L.toFixed(1)}-uTime/${WAVE_T.toFixed(1)}))*exp(-r/${WAVE_FALL.toFixed(1)});
+  return h;
+}
+`;
+const lineMat=new THREE.ShaderMaterial({
+  uniforms:U,
+  vertexShader:GLSL_H+`
+  varying float vH;varying float vD;
+  void main(){
+    vec3 p=position;p.y=H(p.xz);vH=p.y;
+    vec4 mv=modelViewMatrix*vec4(p,1.0);vD=length(mv.xyz);
+    gl_Position=projectionMatrix*mv;
+  }`,
+  fragmentShader:`
+  varying float vH;varying float vD;
+  void main(){
+    float c=pow(1.0-abs(fract(vH/2.0)-0.5)*2.0,4.0);
+    float deep=smoothstep(0.0,-14.0,vH);
+    vec3 col=vec3(0.08,1.0,0.35)*(0.38+0.5*c)+vec3(0.15,0.35,0.05)*deep;
+    float fog=exp(-vD*0.011);
+    gl_FragColor=vec4(col*fog,1.0);
+  }`
+});
+const solidMat=new THREE.ShaderMaterial({
+  uniforms:U,
+  vertexShader:GLSL_H+`void main(){vec3 p=position;p.y=H(p.xz);gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.0);}`,
+  fragmentShader:'void main(){gl_FragColor=vec4(0.0,0.02,0.01,1.0);}',
+  polygonOffset:true,polygonOffsetFactor:1.5,polygonOffsetUnits:1.5
+});
+{
+  const SP=120,STEP=4,SEGL=2;
+  const pts=[];
+  for(let a=-SP;a<=SP;a+=STEP){
+    for(let b=-SP;b<SP;b+=SEGL){
+      pts.push(a,0,b,a,0,b+SEGL);
+      pts.push(b,0,a,b+SEGL,0,a);
+    }
+  }
+  const g=new THREE.BufferGeometry();
+  g.setAttribute('position',new THREE.Float32BufferAttribute(pts,3));
+  const lines=new THREE.LineSegments(g,lineMat);
+  lines.frustumCulled=false;lines.renderOrder=2;
+  scene.add(lines);
+  const pg=new THREE.PlaneGeometry(SP*2,SP*2,120,120);
+  pg.rotateX(-Math.PI/2);
+  const solid=new THREE.Mesh(pg,solidMat);
+  solid.frustumCulled=false;solid.renderOrder=1;
+  scene.add(solid);
+}
+
+/* ---------- ship ---------- */
+const ship=new THREE.Group();
+{
+  const sg=new THREE.ConeGeometry(0.55,1.9,4);
+  sg.rotateX(-Math.PI/2);
+  const inner=new THREE.Mesh(sg,new THREE.MeshBasicMaterial({color:0x000a05,polygonOffset:true,polygonOffsetFactor:1,polygonOffsetUnits:1}));
+  inner.scale.setScalar(0.98);
+  ship.add(inner);
+  ship.add(new THREE.LineSegments(new THREE.EdgesGeometry(sg),new THREE.LineBasicMaterial({color:0xb8ffd0})));
+  scene.add(ship);
+}
+const TRAIL_N=140;
+const trailPos=new Float32Array(TRAIL_N*3),trailCol=new Float32Array(TRAIL_N*3);
+for(let i=0;i<TRAIL_N;i++){const f=Math.pow(1-i/(TRAIL_N-1),1.6);trailCol[i*3]=0.2*f;trailCol[i*3+1]=1.0*f;trailCol[i*3+2]=0.45*f;}
+const trailGeo=new THREE.BufferGeometry();
+trailGeo.setAttribute('position',new THREE.BufferAttribute(trailPos,3).setUsage(THREE.DynamicDrawUsage));
+trailGeo.setAttribute('color',new THREE.BufferAttribute(trailCol,3));
+const trail=new THREE.Line(trailGeo,new THREE.LineBasicMaterial({vertexColors:true}));
+trail.frustumCulled=false;trail.renderOrder=3;
+scene.add(trail);
+
+/* ---------- state ---------- */
+const HOVER=0.8,G=9.8,LPUMP=1.2,PK=0.8,DRAG=0.02,STEER=6;
+let x=15,z=0,vx=0,vz=-3.5;
+let ell=0,pumpHeld=0,steerIn=0,auto=false,view='chase';
+let bestSpeed=0,Eprev=0,groove=0,steerS=0;
+function resetShip(){
+  x=WELLS[0].x+15;z=WELLS[0].z;vx=0;vz=-3.5;ell=0;
+  for(let i=0;i<TRAIL_N;i++){trailPos[i*3]=x;trailPos[i*3+1]=H(x,z,T)+HOVER;trailPos[i*3+2]=z;}
+  Eprev=0.5*(vx*vx+vz*vz)+G*H(x,z,T);
+}
+resetShip();
+
+function gradH(px,pz,t){
+  const e=0.35;
+  return [(H(px+e,pz,t)-H(px-e,pz,t))/(2*e),(H(px,pz+e,t)-H(px,pz-e,t))/(2*e)];
+}
+function hessH(px,pz,t){
+  const e=0.5,h0=H(px,pz,t);
+  return [
+    (H(px+e,pz,t)-2*h0+H(px-e,pz,t))/(e*e),
+    (H(px+e,pz+e,t)-H(px+e,pz-e,t)-H(px-e,pz+e,t)+H(px-e,pz-e,t))/(4*e*e),
+    (H(px,pz+e,t)-2*h0+H(px,pz-e,t))/(e*e)
+  ];
+}
+function curvAlong(ux,uz,gx,gz,hs){
+  const d=gx*ux+gz*uz;
+  return (hs[0]*ux*ux+2*hs[1]*ux*uz+hs[2]*uz*uz)/Math.pow(1+d*d,1.5);
+}
+let kappaNow=0;
+function sub(dt){
+  const gr=gradH(x,z,T),hs=hessH(x,z,T);
+  const gx=gr[0],gz=gr[1];
+  const vHv=hs[0]*vx*vx+2*hs[1]*vx*vz+hs[2]*vz*vz;
+  const k=(G+vHv)/(1+gx*gx+gz*gz);
+  let ax=-k*gx,az=-k*gz;
+  let sp=Math.hypot(vx,vz);
+  if(sp>0.1){ax+=(-vz/sp)*steerS*STEER;az+=(vx/sp)*steerS*STEER;}
+  vx+=ax*dt;vz+=az*dt;
+  const dr=Math.exp(-DRAG*dt);vx*=dr;vz*=dr;
+  sp=Math.hypot(vx,vz);
+  if(sp>0.5){
+    const ux=vx/sp,uz=vz/sp;
+    kappaNow=curvAlong(ux,uz,gx,gz,hs);
+    const target=auto?(kappaNow>0?1:0):pumpHeld;
+    const old=ell;
+    ell+=Math.max(-4*dt,Math.min(4*dt,target-ell));
+    const f=Math.max(-0.05,Math.min(0.05,PK*kappaNow*(ell-old)*LPUMP));
+    vx*=1+f;vz*=1+f;
+  }else{
+    kappaNow=0;
+    const target=auto?1:pumpHeld;
+    ell+=Math.max(-4*dt,Math.min(4*dt,target-ell));
+  }
+  sp=Math.hypot(vx,vz);
+  if(sp>60){vx*=60/sp;vz*=60/sp;}
+  x+=vx*dt;z+=vz*dt;
+  if(x>118){x=118;vx=-Math.abs(vx)*0.5;}
+  if(x<-118){x=-118;vx=Math.abs(vx)*0.5;}
+  if(z>118){z=118;vz=-Math.abs(vz)*0.5;}
+  if(z<-118){z=-118;vz=Math.abs(vz)*0.5;}
+}
+
+/* ---------- ui ---------- */
+const topEl=document.getElementById('top');
+function topBtn(label,fn){
+  const b=document.createElement('div');b.className='b';b.textContent=label;
+  b.addEventListener('click',()=>fn(b));topEl.appendChild(b);return b;
+}
+const bWaves=topBtn('WAVES: OFF',b=>{
+  waveAmp=waveAmp>0?0:WAVE_A;U.uWave.value=waveAmp;
+  b.textContent=waveAmp>0?'WAVES: ON':'WAVES: OFF';b.classList.toggle('on',waveAmp>0);
+});
+const bWells=topBtn('WELLS: 1',b=>{
+  nWells=nWells===1?3:1;U.uN.value=nWells;
+  b.textContent='WELLS: '+nWells;b.classList.toggle('on',nWells>1);
+});
+const bAuto=topBtn('AUTO',b=>{auto=!auto;b.classList.toggle('on',auto);});
+topBtn('VIEW',()=>{view=view==='chase'?'top':'chase';});
+topBtn('RESET',()=>resetShip());
+topBtn('HOME',()=>{
+  let same=false;
+  try{same=document.referrer&&new URL(document.referrer).origin===location.origin;}catch(e){}
+  if(same&&history.length>1)history.back();else location.href='bar.html';
+});
+function holdBtn(el,on,off){
+  el.addEventListener('pointerdown',ev=>{on();try{el.setPointerCapture(ev.pointerId);}catch(e){}ev.preventDefault();});
+  const up=()=>off();
+  el.addEventListener('pointerup',up);el.addEventListener('pointercancel',up);
+}
+const bP=document.getElementById('bP'),bL=document.getElementById('bL'),bR=document.getElementById('bR');
+let sl=0,sr=0;
+holdBtn(bP,()=>{pumpHeld=1;bP.classList.add('on');startAudio();},()=>{pumpHeld=0;bP.classList.remove('on');});
+holdBtn(bL,()=>{sl=1;startAudio();},()=>{sl=0;});
+holdBtn(bR,()=>{sr=1;startAudio();},()=>{sr=0;});
+addEventListener('keydown',e=>{
+  if(e.code==='Space'||e.code==='ArrowUp'||e.code==='KeyW'){pumpHeld=1;bP.classList.add('on');e.preventDefault();}
+  if(e.code==='ArrowLeft'||e.code==='KeyA')sl=1;
+  if(e.code==='ArrowRight'||e.code==='KeyD')sr=1;
+  if(e.code==='KeyR')resetShip();
+});
+addEventListener('keyup',e=>{
+  if(e.code==='Space'||e.code==='ArrowUp'||e.code==='KeyW'){pumpHeld=0;bP.classList.remove('on');}
+  if(e.code==='ArrowLeft'||e.code==='KeyA')sl=0;
+  if(e.code==='ArrowRight'||e.code==='KeyD')sr=0;
+});
+const msgEl=document.getElementById('msg');
+msgEl.addEventListener('click',()=>{msgEl.style.display='none';startAudio();});
+
+/* ---------- audio hum ---------- */
+let ac=null,hum=null;
+function startAudio(){
+  try{
+    if(!ac)ac=new (window.AudioContext||window.webkitAudioContext)();
+    if(ac.state==='suspended')ac.resume();
+    if(!hum){
+      const o=ac.createOscillator(),g=ac.createGain();
+      o.type='sawtooth';o.frequency.value=60;g.gain.value=0.0;
+      o.connect(g);g.connect(ac.destination);o.start();
+      hum={o:o,g:g};
+    }
+  }catch(e){}
+}
+function humSet(sp,gv){
+  if(!hum||!ac)return;
+  hum.o.frequency.setTargetAtTime(55+sp*5+gv*40,ac.currentTime,0.08);
+  hum.g.gain.setTargetAtTime(0.012+Math.min(0.03,sp*0.0008)+gv*0.02,ac.currentTime,0.1);
+}
+
+/* ---------- camera + loop ---------- */
+let cdx=0,cdz=-1;
+const up=new THREE.Vector3(0,1,0),nrm=new THREE.Vector3();
+const qY=new THREE.Quaternion(),qN=new THREE.Quaternion(),qR=new THREE.Quaternion();
+const spv=document.getElementById('spv'),cuet=document.getElementById('cuet'),cues=document.getElementById('cues');
+const gfill=document.getElementById('gfill'),lfill=document.getElementById('lfill');
+let last=performance.now(),cueT=0;
+function frame(now){
+  requestAnimationFrame(frame);
+  const dt=Math.min(0.05,(now-last)/1000);
+  last=now;
+  T+=dt;U.uTime.value=T;
+  const st=(sr?1:0)-(sl?1:0);
+  steerS+=(st-steerS)*Math.min(1,dt*8);
+  sub(dt/2);sub(dt/2);
+
+  const sp=Math.hypot(vx,vz);
+  const gy=H(x,z,T);
+  const E=0.5*sp*sp+G*gy;
+  const dE=(E-Eprev)/Math.max(dt,0.001);
+  Eprev=E;
+  groove+=(Math.max(0,Math.min(1,dE/3))-groove)*Math.min(1,dt*3);
+  if(sp*3.6>bestSpeed)bestSpeed=sp*3.6;
+
+  const gr=gradH(x,z,T);
+  const shipY=gy+HOVER;
+  ship.position.set(x,shipY,z);
+  const ux=sp>0.5?vx/sp:cdx,uz=sp>0.5?vz/sp:cdz;
+  qY.setFromAxisAngle(up,Math.atan2(-ux,-uz));
+  nrm.set(-gr[0],1,-gr[1]).normalize();
+  qN.setFromUnitVectors(up,nrm);
+  qR.setFromAxisAngle(new THREE.Vector3(0,0,1),-steerS*0.4);
+  ship.quaternion.copy(qN).multiply(qY).multiply(qR);
+
+  trailPos.copyWithin(3,0,(TRAIL_N-1)*3);
+  trailPos[0]=x;trailPos[1]=shipY-0.1;trailPos[2]=z;
+  trailGeo.attributes.position.needsUpdate=true;
+
+  if(sp>0.8){
+    const k=Math.min(1,dt*2.2);
+    cdx+=(vx/sp-cdx)*k;cdz+=(vz/sp-cdz)*k;
+    const l=Math.hypot(cdx,cdz)||1;cdx/=l;cdz/=l;
+  }
+  if(view==='chase'){
+    const px=x-cdx*11,pz=z-cdz*11;
+    const py=Math.max(shipY+6,H(px,pz,T)+2.5);
+    camera.position.set(px,py,pz);
+    camera.lookAt(x+cdx*4,shipY,z+cdz*4);
+  }else{
+    camera.position.set(x,85,z+0.01);
+    camera.lookAt(x,shipY,z);
+  }
+  const fov=65+Math.min(20,sp*0.6);
+  if(Math.abs(camera.fov-fov)>0.3){camera.fov=fov;camera.updateProjectionMatrix();}
+
+  cueT+=dt;
+  if(cueT>0.1){
+    cueT=0;
+    spv.textContent=Math.round(sp*3.6);
+    gfill.style.width=Math.round(groove*100)+'%';
+    lfill.style.width=Math.round(ell*100)+'%';
+    if(kappaNow>0.02){cuet.textContent='EXTEND \u25B2';cuet.style.color='#7dffa0';cues.textContent='hold PUMP';}
+    else if(kappaNow<-0.02){cuet.textContent='CROUCH \u25BC';cuet.style.color='#6fc0ff';cues.textContent='release PUMP';}
+    else{cuet.textContent='GLIDE';cuet.style.color='#7dffa0';cues.textContent='';}
+    if(auto){cues.textContent='AUTO';}
+    else if(groove>0.5)cues.textContent='IN THE POCKET';
+  }
+  humSet(sp,groove);
+  renderer.render(scene,camera);
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
