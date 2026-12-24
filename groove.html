@@ -56,7 +56,8 @@ window.onerror=function(msg,src,line,col){var e=document.getElementById('err');i
 <div id="msg">
 <b>GROOVE: ride the swell</b><br>
 Huge waves roll through in sets. Drop onto the steep <b>face</b> and steer along the crest. <b>PUMP</b> adds speed: hold where the surface curves up, release where it curves over.<br><br>
-Tap <b>MULTI</b> to race up to 4 friends with a shared room code. Every ship leaves two panels of stars that drift and slide on the waves. Plowing through a trail slows you.<br><br>
+Go fast enough over a crest or a rim and you <b>leave the surface</b>. Fly, then land with your nose along the slope for a smooth landing and a little speed back. Hold PUMP on touchdown to soften a hard one.<br><br>
+Tap <b>MULTI</b> to race up to 4 friends with a shared room code. Every ship leaves two panels of stars that drift and slide on the waves.<br><br>
 <i>Tap to start</i>
 </div>
 <script type="module">
@@ -257,6 +258,15 @@ const trail=new THREE.Line(trailGeo,new THREE.LineBasicMaterial({vertexColors:tr
 trail.frustumCulled=false;trail.renderOrder=3;
 scene.add(trail);
 
+/* ---------- air markers: ring on the surface under the ship plus a drop line ---------- */
+const airRing=new THREE.Mesh(new THREE.RingGeometry(0.7,0.95,28).rotateX(-Math.PI/2),new THREE.MeshBasicMaterial({color:0x7dffa0,transparent:true,opacity:0.65,side:THREE.DoubleSide,depthWrite:false}));
+airRing.visible=false;airRing.renderOrder=6;scene.add(airRing);
+const dropPos=new Float32Array(6);
+const dropGeo=new THREE.BufferGeometry();
+dropGeo.setAttribute('position',new THREE.BufferAttribute(dropPos,3).setUsage(THREE.DynamicDrawUsage));
+const dropLine=new THREE.Line(dropGeo,new THREE.LineBasicMaterial({color:0x7dffa0,transparent:true,opacity:0.45}));
+dropLine.visible=false;dropLine.frustumCulled=false;dropLine.renderOrder=6;scene.add(dropLine);
+
 /* ---------- speed streaks ---------- */
 const SN=520,sPos=new Float32Array(SN*3),sLine=new Float32Array(SN*6);
 function seedStreak(i,cx,cz,dx,dz){
@@ -342,11 +352,12 @@ const HOVER=0.8,G=26,LPUMP=1.2,PK=0.8,DRAG=0.02,STEER=16,VMAX=120;
 let x=0,z=0,vx=0,vz=0;
 let ell=0,pumpHeld=0,auto=false,view='chase',mySlot=0;
 let bestSpeed=0,Eprev=0,groove=0,steerS=0,emitAcc=0;
+let air=false,yA=0,vyA=0,airT=0,airMax=0,landCool=0,airMsg='',airMsgUntil=0;
 function resetShip(){
   if(waveMode===2&&wellsN===0){x=0;z=0;vx=0.19612*12;vz=-0.98058*12;}
   else{x=WELLS[0].x+15;z=WELLS[0].z;vx=0;vz=-8;}
   if(MP.on&&mySlot>0){const s=mySlot;x+=(s%2?1:-1)*14*Math.ceil(s/2)*0.8;}
-  ell=0;
+  ell=0;air=false;vyA=0;landCool=0.3;
   for(let i=0;i<TRAIL_N;i++){trailPos[i*3]=x;trailPos[i*3+1]=H(x,z,T)+HOVER;trailPos[i*3+2]=z;}
   Eprev=0.5*(vx*vx+vz*vz)+G*H(x,z,T);
 }
@@ -368,7 +379,52 @@ function curvAlong(ux,uz,gx,gz,hs){
   return (hs[0]*ux*ux+2*hs[1]*ux*uz+hs[2]*uz*uz)/Math.pow(1+d*d,1.5);
 }
 let kappaNow=0;
+
+/* ---------- air: ballistic flight, then landing on the moving surface ---------- */
+function takeoff(gr){
+  const e=0.02,ht=(H(x,z,T+e)-H(x,z,T-e))/(2*e);
+  air=true;airT=0;airMax=0;
+  yA=H(x,z,T);
+  vyA=gr[0]*vx+gr[1]*vz+ht;
+}
+function land(gr,ht){
+  const nl=Math.hypot(gr[0],1,gr[1]);
+  const nx=-gr[0]/nl,ny=1/nl,nz=-gr[1]/nl;
+  const rx=vx,ry=vyA-ht,rz=vz;
+  const vn=rx*nx+ry*ny+rz*nz;
+  let impact=Math.max(0,-vn);
+  if(pumpHeld||auto)impact*=0.5;
+  vx=rx-vn*nx;vz=rz-vn*nz;
+  let f=1,msg='LANDED';
+  if(impact<6){f=1.05;msg='SMOOTH LANDING +5%';}
+  else if(impact>22){f=0.82;msg='HARD LANDING';}
+  vx*=f;vz*=f;
+  air=false;landCool=0.35;
+  airMsg=msg+'|AIR '+airT.toFixed(1)+' s, '+airMax.toFixed(0)+' m high';
+  airMsgUntil=performance.now()+2200;
+}
+function stepAir(dt){
+  airT+=dt;
+  vyA-=G*dt;
+  const sp=Math.hypot(vx,vz);
+  if(sp>0.1){
+    const c=steerS*STEER*0.35*dt;
+    const ax=(-vz/sp)*c,az=(vx/sp)*c;
+    vx+=ax;vz+=az;
+  }
+  const dr=Math.exp(-DRAG*0.5*dt);vx*=dr;vz*=dr;
+  x+=vx*dt;z+=vz*dt;yA+=vyA*dt;
+  const sh=H(x,z,T+dt);
+  airMax=Math.max(airMax,yA-sh);
+  if(airT>0.05&&yA<=sh){
+    const gr=gradH(x,z,T+dt),e=0.02,ht=(H(x,z,T+dt+e)-H(x,z,T+dt-e))/(2*e);
+    const vyRel=vyA-(gr[0]*vx+gr[1]*vz+ht);
+    if(vyRel<0||yA<sh-0.6)land(gr,ht);
+  }
+}
 function sub(dt){
+  if(air){stepAir(dt);T+=dt;return;}
+  if(landCool>0)landCool-=dt;
   const gr=gradH(x,z,T),hs=hessH(x,z,T);
   const gx=gr[0],gz=gr[1];
   let yacc=hs[0]*vx*vx+2*hs[1]*vx*vz+hs[2]*vz*vz;
@@ -376,6 +432,9 @@ function sub(dt){
     const e=0.02,H0=H(x,z,T),Hp=H(x,z,T+e),Hm=H(x,z,T-e);
     const gp=gradH(x,z,T+e),gm=gradH(x,z,T-e);
     yacc+=(Hp-2*H0+Hm)/(e*e)+2*(((gp[0]-gm[0])*vx+(gp[1]-gm[1])*vz)/(2*e));
+  }
+  if(landCool<=0&&Math.hypot(vx,vz)>10&&(G+yacc)<0.1*G){
+    takeoff(gr);stepAir(dt);T+=dt;return;
   }
   const k=Math.max(0.05*G,(G+yacc))/(1+gx*gx+gz*gz);
   let ax=-k*gx,az=-k*gz;
@@ -429,7 +488,7 @@ function makeRemote(id,name){
   const g=makeShip(PCOL[slot]);
   const lab=mkLabel(name||'Pilot',PHEX[slot]);
   scene.add(lab);
-  return {id:id,g:g,lab:lab,name:name||'Pilot',slot:slot,x:0,z:0,vx:0,vz:0,dx:0,dz:0,ts:performance.now(),first:true,acc:0,seen:performance.now()};
+  return {id:id,g:g,lab:lab,name:name||'Pilot',slot:slot,x:0,z:0,vx:0,vz:0,dx:0,dz:0,air:0,ya:0,vy:0,ts:performance.now(),first:true,acc:0,seen:performance.now()};
 }
 function dropRemote(id){
   const r=MP.remotes.get(id);
@@ -455,6 +514,7 @@ function onPos(p){
   if(!r){r=makeRemote(p.i,p.n);MP.remotes.set(p.i,r);}
   else if(p.n&&p.n!==r.name){r.name=p.n;freeSprite(r.lab);r.lab=mkLabel(p.n,PHEX[r.slot]);scene.add(r.lab);}
   r.x=p.x;r.z=p.z;r.vx=p.vx;r.vz=p.vz;r.ts=performance.now();r.seen=r.ts;
+  r.air=p.a?1:0;r.ya=p.ya||0;r.vy=p.vy||0;
   if(r.first){r.dx=p.x;r.dz=p.z;r.first=false;}
   if(MP.list.length&&MP.list[0].id===p.i){
     const d=(p.T+0.05)-T;
@@ -465,7 +525,7 @@ function onPos(p){
 function sendPos(now){
   if(!MP.on||now-MP.lastSend<100)return;
   MP.lastSend=now;
-  const msg={i:MP.id,n:MP.name,x:+x.toFixed(2),z:+z.toFixed(2),vx:+vx.toFixed(2),vz:+vz.toFixed(2),T:+T.toFixed(3)};
+  const msg={i:MP.id,n:MP.name,x:+x.toFixed(2),z:+z.toFixed(2),vx:+vx.toFixed(2),vz:+vz.toFixed(2),T:+T.toFixed(3),a:air?1:0,ya:+yA.toFixed(2),vy:+vyA.toFixed(2)};
   if(MP.host){msg.m=waveMode;msg.n2=wellsN;}
   try{MP.ch.send({type:'broadcast',event:'pos',payload:msg});}catch(e){}
 }
@@ -659,7 +719,7 @@ function audioSet(sp,gv){
 
 /* ---------- camera + loop ---------- */
 let cdx=0.19612,cdz=-0.98058;
-const up=new THREE.Vector3(0,1,0),nrm=new THREE.Vector3(),zAxis=new THREE.Vector3(0,0,1);
+const up=new THREE.Vector3(0,1,0),nrm=new THREE.Vector3(),zAxis=new THREE.Vector3(0,0,1),fwd=new THREE.Vector3(0,0,-1),vtmp=new THREE.Vector3();
 const qY=new THREE.Quaternion(),qN=new THREE.Quaternion(),qR=new THREE.Quaternion();
 const spv=document.getElementById('spv'),cuet=document.getElementById('cuet'),cues=document.getElementById('cues');
 const gfill=document.getElementById('gfill'),lfill=document.getElementById('lfill');
@@ -690,19 +750,27 @@ function updateRemotes(dt,now){
     r.g.visible=live;r.lab.visible=live;
     if(!live)continue;
     const sp=Math.hypot(r.vx,r.vz);
-    const gy=H(r.dx,r.dz,T),gr=gradH(r.dx,r.dz,T);
-    const sy=gy+HOVER;
-    r.g.position.set(r.dx,sy,r.dz);
+    const gr=gradH(r.dx,r.dz,T);
     const ux=sp>0.5?r.vx/sp:0,uz=sp>0.5?r.vz/sp:-1;
-    qY.setFromAxisAngle(up,Math.atan2(-ux,-uz));
-    nrm.set(-gr[0],1,-gr[1]).normalize();
-    qN.setFromUnitVectors(up,nrm);
-    r.g.quaternion.copy(qN).multiply(qY);
+    let sy;
+    if(r.air){
+      sy=r.ya+r.vy*age-0.5*G*age*age+HOVER;
+      const vy=r.vy-G*age,l=Math.hypot(r.vx,vy,r.vz)||1;
+      vtmp.set(r.vx/l,vy/l,r.vz/l);
+      r.g.quaternion.setFromUnitVectors(fwd,vtmp);
+    }else{
+      sy=H(r.dx,r.dz,T)+HOVER;
+      qY.setFromAxisAngle(up,Math.atan2(-ux,-uz));
+      nrm.set(-gr[0],1,-gr[1]).normalize();
+      qN.setFromUnitVectors(up,nrm);
+      r.g.quaternion.copy(qN).multiply(qY);
+    }
+    r.g.position.set(r.dx,sy,r.dz);
     const dist=camera.position.distanceTo(r.g.position);
     const hs=Math.max(0.8,dist*0.045);
     r.lab.position.set(r.dx,sy+2.2+hs*0.5,r.dz);
     r.lab.scale.set(hs*4,hs,1);
-    if(sp>2&&ux!==undefined){
+    if(sp>2){
       r.acc+=dt;
       while(r.acc>=0.05){r.acc-=0.05;emitPair(r.dx,r.dz,ux,uz,r.vx,r.vz,r.slot,false);}
     }
@@ -723,8 +791,9 @@ function frame(now){
   U.uOff.value.set(Math.round(x/GSTEP)*GSTEP,Math.round(z/GSTEP)*GSTEP);
 
   const sp=Math.hypot(vx,vz);
-  const gy=H(x,z,T);
-  const E=0.5*sp*sp+G*gy;
+  const surfY=H(x,z,T);
+  const gy=air?yA:surfY;
+  const E=0.5*(sp*sp+(air?vyA*vyA:0))+G*gy;
   const dE=(E-Eprev)/Math.max(dt,0.001);
   Eprev=E;
   groove+=(Math.max(0,Math.min(1,dE/9))-groove)*Math.min(1,dt*3);
@@ -736,11 +805,26 @@ function frame(now){
   ship.position.set(x,shipY,z);
   U.uShip.value.set(x,shipY,z);U.uSpd.value=sp;
   const ux=sp>0.5?vx/sp:cdx,uz=sp>0.5?vz/sp:cdz;
-  qY.setFromAxisAngle(up,Math.atan2(-ux,-uz));
-  nrm.set(-gr[0],1,-gr[1]).normalize();
-  qN.setFromUnitVectors(up,nrm);
   qR.setFromAxisAngle(zAxis,-steerS*0.45);
-  ship.quaternion.copy(qN).multiply(qY).multiply(qR);
+  if(air){
+    const l=Math.hypot(vx,vyA,vz)||1;
+    vtmp.set(vx/l,vyA/l,vz/l);
+    ship.quaternion.setFromUnitVectors(fwd,vtmp).multiply(qR);
+  }else{
+    qY.setFromAxisAngle(up,Math.atan2(-ux,-uz));
+    nrm.set(-gr[0],1,-gr[1]).normalize();
+    qN.setFromUnitVectors(up,nrm);
+    ship.quaternion.copy(qN).multiply(qY).multiply(qR);
+  }
+
+  const alt=air?yA-surfY:0;
+  if(air&&alt>0.8){
+    airRing.visible=true;dropLine.visible=true;
+    airRing.position.set(x,surfY+0.15,z);
+    airRing.scale.setScalar(1+alt*0.05);
+    dropPos[0]=x;dropPos[1]=shipY;dropPos[2]=z;dropPos[3]=x;dropPos[4]=surfY+0.1;dropPos[5]=z;
+    dropGeo.attributes.position.needsUpdate=true;
+  }else{airRing.visible=false;dropLine.visible=false;}
 
   trailPos.copyWithin(3,0,(TRAIL_N-1)*3);
   trailPos[0]=x;trailPos[1]=shipY-0.1;trailPos[2]=z;
@@ -781,7 +865,7 @@ function frame(now){
     camera.lookAt(x+cdx*8,shipY,z+cdz*8);
     camera.rotateZ(-steerS*0.12);
   }else{
-    camera.position.set(x,85,z+0.01);
+    camera.position.set(x,85+(air?alt:0),z+0.01);
     camera.lookAt(x,shipY,z);
   }
   const fov=68+Math.min(32,sp*0.9);
@@ -794,13 +878,20 @@ function frame(now){
     spv.textContent=Math.round(sp*3.6);
     gfill.style.width=Math.round(groove*100)+'%';
     lfill.style.width=Math.round(ell*100)+'%';
-    if(contactsNow>0&&trailDrag){cuet.textContent='STAR DRAG';cuet.style.color='#ff9a6a';cues.textContent='slice out of the trail';}
+    if(air){cuet.textContent='AIR';cuet.style.color='#8ae6ff';cues.textContent=alt.toFixed(0)+' m up, '+airT.toFixed(1)+' s - line up with the slope';}
+    else if(performance.now()<airMsgUntil){
+      const parts=airMsg.split('|');
+      cuet.textContent=parts[0];
+      cuet.style.color=parts[0].indexOf('HARD')===0?'#ff9a6a':'#ffe66d';
+      cues.textContent=parts[1]||'';
+    }
+    else if(contactsNow>0&&trailDrag){cuet.textContent='STAR DRAG';cuet.style.color='#ff9a6a';cues.textContent='slice out of the trail';}
     else if(waveMode===2&&gm>0.55&&sp>8){cuet.textContent='ON THE FACE';cuet.style.color='#ffe66d';cues.textContent='steer along the crest';}
     else if(kappaNow>0.02){cuet.textContent='EXTEND \u25B2';cuet.style.color='#7dffa0';cues.textContent='hold PUMP';}
     else if(kappaNow<-0.02){cuet.textContent='CROUCH \u25BC';cuet.style.color='#6fc0ff';cues.textContent='release PUMP';}
     else{cuet.textContent='GLIDE';cuet.style.color='#7dffa0';cues.textContent='';}
-    if(auto){cues.textContent='AUTO';}
-    else if(groove>0.5&&cues.textContent==='')cues.textContent='IN THE POCKET';
+    if(auto&&!air&&performance.now()>=airMsgUntil){cues.textContent='AUTO';}
+    else if(!air&&groove>0.5&&cues.textContent===''&&performance.now()>=airMsgUntil)cues.textContent='IN THE POCKET';
   }
   audioSet(sp,groove);
   renderer.render(scene,camera);
